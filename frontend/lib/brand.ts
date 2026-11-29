@@ -1,4 +1,4 @@
-export type LogoAssets = {
+type LogoAssets = {
   dark: string | null;
   light: string | null;
   mark: string | null;

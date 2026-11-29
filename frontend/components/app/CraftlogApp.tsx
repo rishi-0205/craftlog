@@ -1,6 +1,7 @@
 "use client";
 
 import { ChatView } from "@/components/app/ChatView";
+import { StatusBar } from "@/components/app/StatusBar";
 import { Dock } from "@/components/dock/Dock";
 import { TextComposer } from "@/components/dock/TextComposer";
 import { TopBar } from "@/components/shell/TopBar";
@@ -26,20 +27,47 @@ export function CraftlogApp() {
     sendText,
     confirmCard,
     newSession,
+    status,
+    error,
+    retry,
+    muted,
+    setMuted,
+    unlockSpeech,
+    unlocked,
+    voiceMissing,
   } = useConversation();
 
+  function handleFirstPointerDown() {
+    if (!unlocked) unlockSpeech();
+  }
+
   return (
-    <div className={styles.app}>
-      <TopBar mode={activeAgent} onChange={setActiveAgent} unread={unread} />
+    <div
+      className={styles.app}
+      onPointerDownCapture={handleFirstPointerDown}
+    >
+      <TopBar
+        mode={activeAgent}
+        onChange={setActiveAgent}
+        unread={unread}
+        muted={muted}
+        onToggleMute={() => setMuted(!muted)}
+      />
       <ChatView
         messages={session.messages}
         isThinking={session.isThinking}
         onConfirm={confirmCard}
       />
+      <StatusBar
+        status={status}
+        error={error}
+        onRetry={retry}
+        voiceMissing={unlocked && voiceMissing}
+      />
       {composerOpen ? (
         <TextComposer
           onSend={sendText}
-          disabled={session.isThinking || micState === "processing"}
+          disabled={status !== "open" || session.isThinking}
         />
       ) : null}
       {micState === "recording" ? (

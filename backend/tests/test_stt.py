@@ -30,7 +30,7 @@ def test_transcribe_success_and_empty_audio_error() -> None:
     fake_provider = MagicMock()
     fake_provider.transcribe = AsyncMock(return_value="Activa start nahi ho rahi")
 
-    text = asyncio.run(transcribe(b"fake-webm-bytes", language="hi", provider=fake_provider))
+    text = asyncio.run(transcribe(b"fake-webm-bytes" * 40, language="hi", provider=fake_provider))
     assert text == "Activa start nahi ho rahi"
 
     with pytest.raises(TranscriptionError):

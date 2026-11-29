@@ -1,6 +1,4 @@
-export const THEMES = ["dark", "light"] as const;
-
-export type ThemeName = (typeof THEMES)[number];
+export type ThemeName = "dark" | "light";
 
 export const THEME_STORAGE_KEY = "craftlog-theme";
 

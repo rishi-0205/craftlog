@@ -110,6 +110,9 @@ def get_stt_provider(settings: Settings | None = None) -> BaseSTTProvider:
     return GroqWhisperProvider(api_key=cfg.groq_api_key)
 
 
+MIN_AUDIO_BYTES = 500
+
+
 @traceable(name="voice.stt.transcribe", run_type="tool")
 async def transcribe(
     audio_bytes: bytes,
@@ -120,6 +123,8 @@ async def transcribe(
     """Transcribe audio bytes via the configured STT provider and trace latency in LangSmith."""
     if not audio_bytes:
         raise TranscriptionError("No audio data received")
+    if len(audio_bytes) < MIN_AUDIO_BYTES:
+        raise TranscriptionError("Audio too short, please hold the mic a bit longer")
 
     cfg = settings or get_settings()
     active_provider = provider or get_stt_provider(cfg)

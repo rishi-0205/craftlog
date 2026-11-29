@@ -14,30 +14,20 @@ const DEFAULT_TEXT: Record<AgentKind, string> = {
   mentor: "Activa start nahi ho rahi, battery theek hai",
 };
 
-function out(line: string): void {
+const out = (line: string): void => {
   process.stdout.write(`${line}\n`);
-}
+};
 
-function parseArgs(argv: string[]): {
-  agent: AgentKind;
-  text: string;
-  wsUrl: string;
-} {
+function parseArgs(argv: string[]) {
   let agent: AgentKind = "scribe";
   let text: string | undefined;
   let wsUrl: string = CONFIG.WS_URL;
-
   for (const arg of argv) {
     if (arg === "--mentor") agent = "mentor";
-    else if (arg.startsWith("--text=")) text = arg.slice("--text=".length);
-    else if (arg.startsWith("--url=")) wsUrl = arg.slice("--url=".length);
+    else if (arg.startsWith("--text=")) text = arg.slice(7);
+    else if (arg.startsWith("--url=")) wsUrl = arg.slice(6);
   }
-
-  return {
-    agent,
-    text: text ?? DEFAULT_TEXT[agent],
-    wsUrl: wsUrl.replace(/\/+$/, ""),
-  };
+  return { agent, text: text ?? DEFAULT_TEXT[agent], wsUrl: wsUrl.replace(/\/+$/, "") };
 }
 
 function toHttpBase(wsUrl: string): string {
@@ -54,9 +44,7 @@ function rawToString(data: RawData): string {
 }
 
 function previewText(msg: ServerMessage): string {
-  if (msg.type === "agent_text" || msg.type === "transcript") {
-    return msg.payload.text.slice(0, 80);
-  }
+  if (msg.type === "agent_text" || msg.type === "transcript") return msg.payload.text.slice(0, 80);
   if (msg.type === "error") return msg.payload.message.slice(0, 80);
   if (msg.type === "saved") return msg.payload.job_id.slice(0, 80);
   return "";
@@ -64,9 +52,7 @@ function previewText(msg: ServerMessage): string {
 
 async function checkHealth(httpBase: string): Promise<void> {
   try {
-    const res = await fetch(`${httpBase}/health`, {
-      signal: AbortSignal.timeout(5000),
-    });
+    const res = await fetch(`${httpBase}/health`, { signal: AbortSignal.timeout(5000) });
     if (!res.ok) {
       out(`health: FAIL HTTP ${res.status}`);
       out("Is the backend running on this URL?");
@@ -74,8 +60,7 @@ async function checkHealth(httpBase: string): Promise<void> {
     }
     out("health: ok");
   } catch (err) {
-    const reason = err instanceof Error ? err.message : String(err);
-    out(`health: FAIL ${reason}`);
+    out(`health: FAIL ${err instanceof Error ? err.message : String(err)}`);
     out("Is the backend running on this URL?");
     process.exit(1);
   }
@@ -107,26 +92,19 @@ async function main(): Promise<void> {
       out(`job_card arrived: ${sawJobCard ? "yes" : "no"}`);
       if (sawJobCard) out(`job_card keys: ${jobCardKeys.join(", ")}`);
     }
-    if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
-      ws.close();
-    }
+    if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) ws.close();
     process.exitCode = !parseFailed && !sawError && !timedOut ? 0 : 1;
   };
 
-  ws.on("open", () => {
-    ws.send(agentSelect(sessionId, agent));
-  });
-
+  ws.on("open", () => ws.send(agentSelect(sessionId, agent)));
   ws.on("message", (data: RawData) => {
     const elapsed = Date.now() - connectTime;
     const raw = rawToString(data);
     const msg = parseServerMessage(raw);
     if (msg === null) {
       parseFailed = true;
-      out(`[${elapsed}ms] PARSE FAIL ${raw}`);
-      return;
+      return out(`[${elapsed}ms] PARSE FAIL ${raw}`);
     }
-
     const preview = previewText(msg);
     out(`[${elapsed}ms] ${msg.type}${preview ? `: ${preview}` : ""}`);
 
@@ -142,9 +120,7 @@ async function main(): Promise<void> {
       }, 120_000);
       return;
     }
-
     if (!greeted) return;
-
     if (msg.type === "job_card") {
       sawJobCard = true;
       jobCardKeys = Object.keys(msg.payload);
@@ -156,16 +132,12 @@ async function main(): Promise<void> {
       finish();
     }
   });
-
   ws.on("error", (err: Error) => {
     sawError = true;
     out(`ws error: ${err.message}`);
     finish();
   });
-
-  ws.on("close", () => {
-    if (!finished) finish();
-  });
+  ws.on("close", () => finish());
 }
 
 void main();

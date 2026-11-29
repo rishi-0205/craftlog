@@ -1,146 +1,149 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { MicState } from "@/components/dock/MicButton";
-import { agentMessage, countAgentTurns, userMessage } from "@/lib/chat";
-import type { ChatMessage } from "@/lib/chat";
-import { cannedUserLine } from "@/lib/mock-data";
-import { getMockReply } from "@/lib/mock-responder";
-import { AGENTS, clearTimer, clearTimers, createTimers } from "@/lib/session";
+import { userMessage } from "@/lib/chat";
+import {
+  dispatchServerMessage,
+  getMicState,
+  sendRecordedAudio,
+  useModeWatchers,
+  useSpokenReplies,
+} from "@/lib/conversation-helpers";
 import { UI } from "@/lib/strings";
+import { confirm, textInput } from "@/lib/types";
+import type { AgentKind, ServerMessage } from "@/lib/types";
+import { useAgentSocket } from "@/lib/useAgentSocket";
+import { useAudioRecorder } from "@/lib/useAudioRecorder";
 import { useSessions } from "@/lib/useSessions";
-import type { AgentKind } from "@/lib/types";
+import { useSpeechSynthesis } from "@/lib/useSpeechSynthesis";
 
 export function useConversation() {
   const { sessions, dispatch } = useSessions();
   const [activeAgent, setActiveAgentState] = useState<AgentKind>("scribe");
-  const [micState, setMicState] = useState<MicState>("idle");
+  const [mentorEnabled, setMentorEnabled] = useState(false);
   const [composerOpen, setComposerOpen] = useState(false);
-  const sessionsRef = useRef(sessions);
   const activeRef = useRef(activeAgent);
-  const recordingRef = useRef(false);
-  const timers = useRef(createTimers());
+  const sessionsRef = useRef(sessions);
+  const pressTargetRef = useRef<{ agent: AgentKind; sessionId: string } | null>(null);
+  const spokenIdsRef = useRef<Set<string>>(new Set());
+  const speech = useSpeechSynthesis();
+  const cancelSpeechRef = useRef(speech.cancel);
 
   useEffect(() => {
-    sessionsRef.current = sessions;
     activeRef.current = activeAgent;
-  }, [sessions, activeAgent]);
+    sessionsRef.current = sessions;
+    cancelSpeechRef.current = speech.cancel;
+  }, [activeAgent, sessions, speech.cancel]);
 
-  useEffect(() => {
-    const activeTimers = timers.current;
-    return () => {
-      for (const agent of AGENTS) clearTimers(activeTimers, agent);
-    };
-  }, []);
-
-  const addMessage = useCallback(
-    (agent: AgentKind, message: ChatMessage, hidden: boolean) => {
-      dispatch({ type: "addMessage", agent, message, hidden });
-    },
+  const onScribeMsg = useCallback(
+    (msg: ServerMessage) => dispatchServerMessage(dispatch, "scribe", activeRef.current !== "scribe", msg),
     [dispatch],
   );
-
-  const appendReply = useCallback(
-    (agent: AgentKind, sessionId: string, turn: number) => {
-      if (sessionsRef.current[agent].sessionId !== sessionId) return;
-      for (const message of getMockReply(agent, turn)) {
-        addMessage(agent, message, activeRef.current !== agent);
-      }
-      dispatch({ type: "setThinking", agent, value: false });
-    },
-    [addMessage, dispatch],
-  );
-
-  const setActiveAgent = useCallback(
-    (agent: AgentKind) => {
-      setActiveAgentState(agent);
-      dispatch({ type: "markRead", agent });
-      setMicState("idle");
-      recordingRef.current = false;
-    },
+  const onMentorMsg = useCallback(
+    (msg: ServerMessage) => dispatchServerMessage(dispatch, "mentor", activeRef.current !== "mentor", msg),
     [dispatch],
   );
+  const onScribeExp = useCallback(() => dispatch({ type: "resetSession", agent: "scribe" }), [dispatch]);
+  const onMentorExp = useCallback(() => dispatch({ type: "resetSession", agent: "mentor" }), [dispatch]);
 
-  const pressStart = useCallback(() => {
-    if (micState !== "idle") return;
-    recordingRef.current = true;
-    setMicState("recording");
-  }, [micState]);
+  const scribe = useAgentSocket({
+    agent: "scribe", sessionId: sessions.scribe.sessionId, enabled: true,
+    onMessage: onScribeMsg, onSessionExpired: onScribeExp,
+  });
+  const mentor = useAgentSocket({
+    agent: "mentor", sessionId: sessions.mentor.sessionId, enabled: mentorEnabled,
+    onMessage: onMentorMsg, onSessionExpired: onMentorExp,
+  });
 
-  const pressEnd = useCallback(() => {
-    if (!recordingRef.current) return;
-    recordingRef.current = false;
-    const agent = activeRef.current;
-    const session = sessionsRef.current[agent];
-    const sessionId = session.sessionId;
-    const turn = countAgentTurns(session.messages);
-    setMicState("processing");
-    clearTimer(timers.current, agent, "mic");
-    timers.current[agent].mic = setTimeout(() => {
-      timers.current[agent].mic = null;
-      if (sessionsRef.current[agent].sessionId !== sessionId) return;
-      addMessage(agent, userMessage(cannedUserLine[agent]), false);
-      appendReply(agent, sessionId, turn);
-      setMicState((current) => (current === "processing" ? "idle" : current));
-    }, 1200);
-  }, [addMessage, appendReply]);
+  useModeWatchers("scribe", sessions.scribe.sessionId, sessions.scribe.isThinking, scribe.status, dispatch);
+  useModeWatchers("mentor", sessions.mentor.sessionId, sessions.mentor.isThinking, mentor.status, dispatch);
+  useSpokenReplies(sessions[activeAgent].messages, spokenIdsRef, speech.speak);
 
-  const sendText = useCallback(
-    (text: string) => {
-      const trimmed = text.trim();
-      if (!trimmed) return;
-      const agent = activeRef.current;
-      const session = sessionsRef.current[agent];
-      if (session.isThinking) return;
-      const sessionId = session.sessionId;
-      const turn = countAgentTurns(session.messages);
-      addMessage(agent, userMessage(trimmed), false);
-      dispatch({ type: "setThinking", agent, value: true });
-      clearTimer(timers.current, agent, "reply");
-      timers.current[agent].reply = setTimeout(() => {
-        timers.current[agent].reply = null;
-        appendReply(agent, sessionId, turn);
-      }, 900);
-    },
-    [addMessage, appendReply, dispatch],
+  const { send: scribeSend } = scribe;
+  const { send: mentorSend } = mentor;
+  const activeSocket = activeAgent === "scribe" ? scribe : mentor;
+
+  const handleAudioFinish = useCallback((chunks: string[], durationMs: number) => {
+    const target = pressTargetRef.current;
+    pressTargetRef.current = null;
+    const agent = target?.agent ?? activeRef.current;
+    const sessionId = target?.sessionId ?? sessionsRef.current[agent].sessionId;
+    if (sessionsRef.current[agent].sessionId !== sessionId) return;
+    const err = sendRecordedAudio(agent === "scribe" ? scribeSend : mentorSend, sessionId, chunks, durationMs);
+    if (err) dispatch({ type: "setError", agent, error: err });
+  }, [dispatch, scribeSend, mentorSend]);
+
+  const handleAudioError = useCallback(
+    (msg: string) => dispatch({ type: "setError", agent: activeRef.current, error: msg }),
+    [dispatch],
   );
+  const recorder = useAudioRecorder({ onFinish: handleAudioFinish, onError: handleAudioError });
 
-  const confirmCard = useCallback(
-    (id: string, confirmed: boolean) => {
-      const agent = activeRef.current;
-      dispatch({
-        type: "setCardStatus",
-        agent,
-        messageId: id,
-        status: confirmed ? "saved" : "redo",
-      });
-      if (confirmed) return;
-      addMessage(agent, agentMessage(UI.fixPrompt), false);
-    },
-    [addMessage, dispatch],
-  );
-
-  const newSession = useCallback(() => {
-    const agent = activeRef.current;
-    clearTimers(timers.current, agent);
-    recordingRef.current = false;
-    dispatch({ type: "resetSession", agent });
-    setMicState("idle");
-    setComposerOpen(false);
+  const setActiveAgent = useCallback((agent: AgentKind) => {
+    for (const msg of sessionsRef.current[agent].messages) spokenIdsRef.current.add(msg.id);
+    setActiveAgentState(agent);
+    if (agent === "mentor") setMentorEnabled(true);
+    dispatch({ type: "markRead", agent });
   }, [dispatch]);
 
+  const pressStart = useCallback(() => {
+    const agent = activeRef.current;
+    const socketStatus = agent === "scribe" ? scribe.status : mentor.status;
+    const current = sessionsRef.current[agent];
+    if (socketStatus !== "open" || current.isThinking) return;
+    cancelSpeechRef.current();
+    pressTargetRef.current = { agent, sessionId: current.sessionId };
+    dispatch({ type: "setError", agent, error: null });
+    void recorder.start();
+  }, [dispatch, mentor.status, recorder, scribe.status]);
+
+  const sendText = useCallback((text: string) => {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    cancelSpeechRef.current();
+    const agent = activeRef.current;
+    const current = sessionsRef.current[agent];
+    if (current.isThinking) return;
+    const send = agent === "scribe" ? scribeSend : mentorSend;
+    if (!send(textInput(current.sessionId, trimmed))) return dispatch({ type: "setError", agent, error: UI.notConnected });
+    dispatch({ type: "setError", agent, error: null });
+    dispatch({ type: "addMessage", agent, message: userMessage(trimmed), hidden: false });
+  }, [dispatch, scribeSend, mentorSend]);
+
+  const confirmCard = useCallback((id: string, confirmed: boolean) => {
+    const agent = activeRef.current;
+    const current = sessionsRef.current[agent];
+    const send = agent === "scribe" ? scribeSend : mentorSend;
+    dispatch({ type: "setCardStatus", agent, messageId: id, status: confirmed ? "saving" : "redo" });
+    if (!send(confirm(current.sessionId, confirmed))) {
+      dispatch({ type: "setCardStatus", agent, messageId: id, status: "open" });
+      return dispatch({ type: "setError", agent, error: UI.notConnected });
+    }
+    dispatch({ type: "setError", agent, error: null });
+  }, [dispatch, scribeSend, mentorSend]);
+
+  const newSession = useCallback(() => {
+    cancelSpeechRef.current();
+    recorder.cancel();
+    dispatch({ type: "resetSession", agent: activeRef.current });
+    setComposerOpen(false);
+  }, [dispatch, recorder]);
+
+  const dismissError = useCallback(
+    () => dispatch({ type: "setError", agent: activeRef.current, error: null }),
+    [dispatch],
+  );
+
+  const activeSession = sessions[activeAgent];
   return {
-    activeAgent,
-    setActiveAgent,
-    session: sessions[activeAgent],
+    activeAgent, setActiveAgent, session: activeSession,
     unread: { scribe: sessions.scribe.unread, mentor: sessions.mentor.unread },
-    micState,
-    pressStart,
-    pressEnd,
-    composerOpen,
+    micState: getMicState(recorder.recording, activeSession.isThinking, activeSocket.status),
+    pressStart, pressEnd: recorder.stop, composerOpen,
     toggleComposer: () => setComposerOpen((open) => !open),
-    sendText,
-    confirmCard,
-    newSession,
+    sendText, confirmCard, newSession,
+    status: activeSocket.status, error: activeSession.error, retry: activeSocket.retry, dismissError,
+    muted: speech.muted, setMuted: speech.setMuted,
+    unlockSpeech: speech.unlock, unlocked: speech.unlocked, voiceMissing: speech.voiceMissing,
   };
 }

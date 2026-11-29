@@ -49,10 +49,13 @@ def get_or_create_session(
 def schedule_session_cleanup(
     session_id: str,
     grace_seconds: int = SESSION_GRACE_SECONDS,
+    websocket: WebSocket | None = None,
 ) -> None:
     """Keep disconnected session state alive for grace_seconds before removing it."""
     session = sessions.get(session_id)
     if session is None:
+        return
+    if websocket is not None and session.websocket is not websocket:
         return
 
     session.websocket = None

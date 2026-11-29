@@ -31,6 +31,7 @@ from app.voice.session import (
     VoiceSession,
     get_or_create_session,
     schedule_session_cleanup,
+    sessions,
 )
 from app.voice.stt import transcribe
 
@@ -103,6 +104,9 @@ async def handle_ws_message(session: VoiceSession, raw_message: WSMessage) -> li
 
     if msg_type == WS_TYPE_AGENT:
         parsed = AgentPayload.model_validate(payload)
+        if session.agent_type == parsed.type:
+            session.audio_buffer.clear()
+            return []
         session.agent_type = parsed.type
         session.audio_buffer.clear()
         return await _dispatch_to_agent(session, WS_TYPE_AGENT, {"agent_type": parsed.type})
@@ -119,6 +123,8 @@ async def handle_ws_message(session: VoiceSession, raw_message: WSMessage) -> li
     if msg_type == WS_TYPE_AUDIO_END:
         audio_bytes = bytes(session.audio_buffer)
         session.audio_buffer.clear()
+        if session.agent_type is None:
+            raise CraftlogError("Agent must be selected before sending input")
         if session.websocket is not None:
             await _send_ws_message(session.websocket, WSMessage(type=WS_TYPE_THINKING, payload={}))
         transcript_text = await transcribe(audio_bytes, language="hi")
@@ -157,6 +163,12 @@ async def handle_ws_message(session: VoiceSession, raw_message: WSMessage) -> li
 async def voice_websocket(websocket: WebSocket, session_id: str) -> None:
     """Persistent WebSocket endpoint handling voice and text turns for a session."""
     await websocket.accept()
+    existing = sessions.get(session_id)
+    if existing is not None and existing.websocket is not None and existing.websocket is not websocket:
+        try:
+            await existing.websocket.close(code=1000)
+        except Exception:
+            pass
     session, _reconnected = get_or_create_session(session_id, websocket)
 
     try:
@@ -182,7 +194,7 @@ async def voice_websocket(websocket: WebSocket, session_id: str) -> None:
                     ),
                 )
     except WebSocketDisconnect:
-        schedule_session_cleanup(session_id)
+        schedule_session_cleanup(session_id, websocket=websocket)
 
 
 __all__ = [

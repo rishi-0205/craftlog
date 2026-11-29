@@ -30,21 +30,27 @@ export function ChatView({ messages, isThinking, onConfirm }: ChatViewProps) {
   return (
     <div className={styles.viewport}>
       <div className={styles.list} aria-live="polite">
-        {messages.map((message) =>
-          message.role === "user" ? (
-            <div key={message.id} className={styles.userRow}>
-              <p lang={message.lang} className={styles.bubble}>
-                {message.text}
-              </p>
-            </div>
-          ) : (
+        {messages.map((message) => {
+          if (message.role === "user") {
+            return message.text.trim() ? (
+              <div key={message.id} className={styles.userRow}>
+                <p lang={message.lang} className={styles.bubble}>
+                  {message.text}
+                </p>
+              </div>
+            ) : null;
+          }
+          if (!message.text.trim() && !message.jobCard) {
+            return null;
+          }
+          return (
             <AgentMessage
               key={message.id}
               message={message}
               onConfirm={onConfirm}
             />
-          ),
-        )}
+          );
+        })}
         {isThinking ? <ThinkingIndicator /> : null}
         <div ref={bottomRef} className={styles.sentinel} />
       </div>

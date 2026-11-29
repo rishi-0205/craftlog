@@ -217,3 +217,51 @@ def test_end_to_end_scribe_saves_and_mentor_retrieves_over_websocket(
             diag_msg = ws.receive_json()
             assert "2 पिछले मामलों में यह पैटर्न मिला" in diag_msg["payload"]["text"]
             assert "Spark Plug" in diag_msg["payload"]["text"]
+
+
+def test_duplicate_agent_no_regreet_and_input_before_agent_errors() -> None:
+    """Duplicate agent selection is a no-op; inputs before agent return an error."""
+    voice_session.sessions.clear()
+    app_instance = create_app()
+
+    with TestClient(app_instance) as client:
+        with client.websocket_connect("/ws/guard-sess-1") as ws:
+            ws.send_json({"type": "text_input", "payload": {"session_id": "guard-sess-1", "text": "hello"}})
+            assert ws.receive_json()["type"] == "thinking"
+            err1 = ws.receive_json()
+            assert err1["type"] == "error"
+
+            ws.send_json({"type": "audio_end", "payload": {"session_id": "guard-sess-1"}})
+            err2 = ws.receive_json()
+            assert err2["type"] == "error"
+
+            ws.send_json({"type": "agent", "payload": {"session_id": "guard-sess-1", "type": "mentor"}})
+            greet = ws.receive_json()
+            assert greet["type"] == "agent_text"
+
+            # Duplicate agent message should not re-greet; verify next message is from text_input.
+            ws.send_json({"type": "agent", "payload": {"session_id": "guard-sess-1", "type": "mentor"}})
+            ws.send_json({"type": "text_input", "payload": {"session_id": "guard-sess-1", "text": ""}})
+            err3 = ws.receive_json()
+            assert err3["type"] == "error"
+
+
+def test_short_audio_rejected_and_stale_ws_cleanup_ignored() -> None:
+    """Audio under 500 bytes fails fast and stale socket cleanup preserves new socket."""
+    from app.voice.stt import transcribe
+
+    voice_session.sessions.clear()
+
+    async def _run() -> None:
+        with pytest.raises(TranscriptionError, match="Audio too short"):
+            await transcribe(b"\x00" * 100)
+
+        s1, _ = voice_session.get_or_create_session("dup-ws", websocket="ws-old")  # type: ignore[arg-type]
+        s2, reconnected = voice_session.get_or_create_session("dup-ws", websocket="ws-new")  # type: ignore[arg-type]
+        assert reconnected is True
+        assert s1 is s2
+        voice_session.schedule_session_cleanup("dup-ws", grace_seconds=1, websocket="ws-old")  # type: ignore[arg-type]
+        assert s2.websocket == "ws-new"
+        assert s2.grace_task is None
+
+    asyncio.run(_run())
