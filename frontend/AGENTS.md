@@ -1,6 +1,7 @@
 - Scope: only /frontend. Never touch /backend.
 - Stack: Next.js 15 App Router, TypeScript strict, Tailwind 3.4, npm.
 - No "any". No dead code. No console.log. No default exports except Next.js pages, layouts and config.
+- Files in /scripts may write output with process.stdout.write; console.log stays forbidden elsewhere.
 - Comments only where the reason is non-obvious. No JSDoc boilerplate.
 - Function components and small hooks; files under 150 lines; one component per file.
 - lib/types.ts is the protocol source of truth. Never change message shapes.
