@@ -27,6 +27,14 @@ class SaveError(CraftlogError):
     """Raised when saving or reading a job record in Supabase fails."""
 
 
+def _normalize_openai_base_url(url: str) -> str:
+    """Ensure OpenAI-compatible base_url ends with /v1."""
+    cleaned = url.strip().rstrip("/")
+    if cleaned and not cleaned.endswith("/v1"):
+        return f"{cleaned}/v1"
+    return cleaned
+
+
 def get_chat_model(
     temperature: float = 0.0,
     settings: Settings | None = None,
@@ -48,7 +56,7 @@ def get_chat_model(
         raise ValueError("MODAL_LLM_ENDPOINT is required when LLM_PROVIDER=modal")
 
     return ChatOpenAI(
-        base_url=cfg.modal_llm_endpoint.rstrip("/"),
+        base_url=_normalize_openai_base_url(cfg.modal_llm_endpoint),
         api_key=cfg.modal_api_key or "modal-placeholder",
         model=cfg.llm_model,
         temperature=temperature,
@@ -65,7 +73,7 @@ def get_embedding_client(settings: Settings | None = None) -> AsyncOpenAI:
         raise ValueError("MODAL_EMBEDDING_ENDPOINT is required for embeddings")
 
     return AsyncOpenAI(
-        base_url=endpoint.rstrip("/"),
+        base_url=_normalize_openai_base_url(endpoint),
         api_key=cfg.modal_api_key or "modal-placeholder",
         timeout=180.0,
         max_retries=1,

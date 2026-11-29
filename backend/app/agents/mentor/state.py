@@ -13,6 +13,7 @@ class MentorState(TypedDict):
     ruled_out: list[str]
     attempted_diagnoses: list[str]
     excluded_job_ids: list[str]
+    matched_job_ids: list[str]
     retrieved_jobs: list[dict[str, Any]]
     diagnosis: str | None
     repair_steps: list[str]

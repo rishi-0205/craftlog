@@ -15,10 +15,15 @@ VLLM_PORT = 8000
 app = modal.App("craftlog-llm-server")
 
 vllm_image = (
-    modal.Image.from_registry("nvidia/cuda:12.4.1-devel-ubuntu22.04", add_python="3.11")
+    modal.Image.from_registry("nvidia/cuda:12.8.0-devel-ubuntu22.04", add_python="3.11")
     .entrypoint([])
-    .pip_install("vllm>=0.6.4", "huggingface_hub[hf_transfer]")
-    .env({"HF_HUB_ENABLE_HF_TRANSFER": "1"})
+    .pip_install("vllm>=0.6.4")
+    .env(
+        {
+            "HF_XET_HIGH_PERFORMANCE": "1",
+            "VLLM_USE_FLASHINFER_SAMPLER": "0",
+        }
+    )
 )
 
 hf_cache = modal.Volume.from_name("craftlog-hf-cache", create_if_missing=True)

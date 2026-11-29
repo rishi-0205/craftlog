@@ -121,7 +121,7 @@ def test_mentor_clarify_then_diagnose_with_count_and_ruled_out_exclusion(
         )
     )
     reply_text = turn2[0].payload["text"]
-    assert "3 पिछले मामलों में यह पैटर्न मिला" in reply_text
+    assert "2 पिछले मामलों में यह पैटर्न मिला" in reply_text
     assert "1." in reply_text
     assert "Spark Plug" in reply_text
     assert "Battery" not in reply_text
@@ -183,3 +183,38 @@ def test_mentor_iterative_second_diagnosis_and_exhausted_fallback(
         )
     )
     assert exhausted[0].payload["text"] == INSUFFICIENT_DATA_TEXT
+
+
+def test_mentor_structured_diagnose_scopes_repair_steps_to_matched_jobs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Structured JSON diagnose scopes repair steps and parts strictly to matching_job_ids."""
+    monkeypatch.setattr(
+        mentor_nodes,
+        "search",
+        AsyncMock(return_value=[_AIR_FILTER_JOB, _SPARK_PLUG_JOB, _SPARK_PLUG_JOB_2]),
+    )
+
+    llm = _make_fake_llm(
+        [
+            {"symptoms": ["Activa not starting"], "ruled_out": [], "failed_previous_diagnosis": False},
+            "क्या स्पार्क प्लग चेक किया?",
+            {"symptoms": ["no spark at plug"], "ruled_out": [], "failed_previous_diagnosis": False},
+            {
+                "diagnosis_hindi": "लगता है स्पार्क प्लग खराब है।",
+                "matching_job_ids": ["job-spark-1", "job-spark-2"],
+                "insufficient_data": False,
+            },
+        ]
+    )
+    graph = build_mentor_graph(llm=llm)
+    session = VoiceSession(session_id="mentor-sess-scoped", agent_type="mentor")
+
+    asyncio.run(handle_mentor_turn(session, WS_TYPE_AGENT, {}, graph=graph))
+    asyncio.run(handle_mentor_turn(session, WS_TYPE_TEXT_INPUT, {"text": "Activa start nahi ho rahi"}, graph=graph))
+    reply = asyncio.run(handle_mentor_turn(session, WS_TYPE_TEXT_INPUT, {"text": "Plug mein spark nahi hai"}, graph=graph))
+
+    text = reply[0].payload["text"]
+    assert "2 पिछले मामलों में यह पैटर्न मिला" in text
+    assert "Spark Plug" in text
+    assert "Air Filter" not in text

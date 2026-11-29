@@ -11,8 +11,8 @@ You are parsing a two-wheeler technician's message about a vehicle problem.
 Previously suggested diagnosis (if any): {{current_diagnosis}}
 
 Extract:
-1. symptoms: list of vehicle symptoms or problems mentioned (normalize vehicle/part terms into clean English using canonical names where applicable: {", ".join(CANONICAL_PARTS)})
-2. ruled_out: list of causes or parts the user confirmed are NOT the issue (normalize part names into clean English e.g. "Battery", "Spark Plug", "Carburetor")
+1. symptoms: list of vehicle symptoms or problems mentioned (normalize vehicle/part terms into clean English using canonical names where applicable: {", ".join(CANONICAL_PARTS)}). Note: phrases like "spark nahi aa raha" or "headlight nahi jal rahi" are SYMPTOMS, not ruled_out.
+2. ruled_out: list of causes or parts the user explicitly confirmed are WORKING FINE, ALREADY CHECKED OK, or ALREADY REPLACED WITHOUT FIXING the issue (e.g. "battery theek hai", "air filter saaf hai").
 3. failed_previous_diagnosis: boolean (true if the user says the previous suggestion did not fix the problem, was already checked/replaced, or asks for another possibility)
 
 Return ONLY valid JSON:
@@ -38,10 +38,18 @@ Past jobs: {retrieved_jobs}
 Symptoms reported: {symptoms}
 Ruled out / already tried without success: {ruled_out}
 
-State the most likely diagnosis based ONLY on these remaining records.
-State how many of the past jobs support this diagnosis.
-Never repeat any cause listed in Ruled out.
-If the records are insufficient, say exactly: "पर्याप्त डेटा नहीं है, सीनियर मैकेनिक से चेक करवाओ।"
-Do not guess beyond what the records show.
-Respond in natural Hindi written in Devanagari script, 2-3 sentences maximum (keep technical vehicle/part names clear).
+Return ONLY valid JSON matching this schema:
+{{
+  "diagnosis_hindi": string,
+  "matching_job_ids": [string],
+  "insufficient_data": boolean
+}}
+
+Rules:
+- Pick the most likely diagnosis from Past jobs that matches the reported Symptoms (even if only 1 or 2 jobs in Past jobs match while others are unrelated).
+- Put ONLY the `id` values of the Past jobs supporting that chosen diagnosis into `matching_job_ids`.
+- Never pick any cause listed in Ruled out.
+- Set `insufficient_data` to true ONLY if NONE of the Past jobs relate to the reported Symptoms; otherwise set `insufficient_data` to false.
+- Write `diagnosis_hindi` in natural Hindi (Devanagari script, 2-3 sentences max, keeping vehicle/part names clear) and state how many past jobs support it.
+- Return ONLY the JSON object. No preamble, no markdown.
 """.strip()

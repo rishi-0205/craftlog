@@ -41,6 +41,10 @@ class Settings(BaseSettings):
     embedding_model: str = "Alibaba-NLP/gte-Qwen2-1.5B-instruct"
     embedding_dim: int = 1536
 
+    # Mentor retrieval thresholds (calibrated for gte-Qwen2-1.5B-instruct cosine scores)
+    mentor_min_similarity: float = 0.30
+    mentor_retry_similarity: float = 0.20
+
     # CORS
     allowed_origins: str = "http://localhost:3000"
 

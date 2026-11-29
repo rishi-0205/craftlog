@@ -10,6 +10,12 @@ from app.knowledge.embeddings import embed_text
 from app.schemas.search import SearchResult
 
 
+_QUERY_INSTRUCTION = (
+    "Instruct: Given a two-wheeler service symptom or vehicle problem, "
+    "retrieve relevant past repair jobs.\nQuery: "
+)
+
+
 async def search(
     query: str,
     top_k: int = 5,
@@ -21,7 +27,7 @@ async def search(
         return []
 
     try:
-        query_embedding = await embed_text(cleaned)
+        query_embedding = await embed_text(f"{_QUERY_INSTRUCTION}{cleaned}")
         client = supabase_client or await get_supabase_client()
         response = await client.rpc(
             "match_jobs",
