@@ -1,0 +1,494 @@
+@import url("https://fonts.googleapis.com/css2?family=Fustat:wght@300;400;500;600;700;800&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Fustat:wght@300;400;500;600;700;800&family=Ibarra+Real+Nova:ital,wght@1,400&display=swap");
+/* --------------------------------------------------
+   Theme variables
+-------------------------------------------------- */
+
+:root {
+  --color-bg: 255 249 242;
+  --color-bg-deep: 247 236 222;
+  --color-surface: 250 241 229;
+  --color-line: 232 219 205;
+  --color-fg: 28 28 28;
+  --color-muted: 104 98 93;
+  --color-inverse: 28 28 28;
+  --color-on-inverse: 255 249 242;
+  --color-stage: 232 219 205;
+
+  --color-primary: 227 62 60;
+  --color-primary-light: 240 96 90;
+  --color-primary-deep: 181 43 43;
+  --color-on-primary: 255 249 242;
+
+  --gradient-brand: linear-gradient(
+    135deg,
+    rgb(var(--color-primary-light)),
+    rgb(var(--color-primary)) 55%,
+    rgb(var(--color-primary-deep))
+  );
+
+  --gradient-fade-top: linear-gradient(
+    180deg,
+    rgb(var(--color-fg) / 0.25),
+    transparent
+  );
+
+  --gradient-fade-bottom: linear-gradient(
+    0deg,
+    rgb(var(--color-primary) / 0.35),
+    transparent
+  );
+}
+
+/* --------------------------------------------------
+   Base
+-------------------------------------------------- */
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background: rgb(var(--color-bg));
+  font-family: "Fustat", sans-serif;
+  color: rgb(var(--color-fg));
+}
+
+.problem-heading,
+.mode-label,
+.vehicle-brand span {
+  font-family: "Ibarra Real Nova", serif;
+  font-style: italic;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+  border: none;
+}
+
+/* --------------------------------------------------
+   Main screen
+-------------------------------------------------- */
+
+.app-screen {
+  width: 100%;
+  max-width: 430px;
+  height: 100svh;
+  min-height: 600px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+  background: rgb(var(--color-bg));
+}
+
+/* --------------------------------------------------
+   Status bar
+-------------------------------------------------- */
+
+.status-bar {
+  height: 54px;
+  flex-shrink: 0;
+  padding: 0 36px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: rgb(var(--color-bg));
+}
+
+.status-time {
+  font-family: Arial, sans-serif;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.4px;
+}
+
+.status-icons {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.battery-icon {
+  width: 23px;
+  height: 12px;
+  border: 1px solid rgb(180 180 170);
+  border-radius: 3px;
+  padding: 1px;
+  position: relative;
+}
+
+.battery-icon::after {
+  content: "";
+  position: absolute;
+  right: -3px;
+  top: 3px;
+  height: 4px;
+  width: 2px;
+  background: rgb(180 180 170);
+  border-radius: 0 2px 2px 0;
+}
+
+.battery-icon div {
+  width: 65%;
+  height: 100%;
+  border-radius: 1px;
+  background: #e6e1d7;
+}
+
+/* --------------------------------------------------
+   Header
+-------------------------------------------------- */
+
+.app-header {
+  height: 57px;
+  flex-shrink: 0;
+  padding: 0 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: rgb(var(--color-bg));
+  z-index: 2;
+}
+
+.mode-selector {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.mode-label {
+  background: transparent;
+  padding: 0;
+  font-style: italic;
+  font-size: 16px;
+  letter-spacing: -5%;
+  color: rgb(var(--color-fg));
+  opacity: 0.5;
+}
+
+.mode-label.active {
+  opacity: 1;
+}
+
+.mode-switch {
+  width: 40px;
+  height: 20px;
+  border-radius: 20px;
+  background: rgb(var(--color-fg));
+  display: flex;
+  align-items: center;
+  padding: 2px;
+  transition: background 0.2s;
+}
+
+.mode-switch span {
+  height: 16px;
+  width: 16px;
+  background: rgb(var(--color-bg));
+  border-radius: 50%;
+  transition: transform 0.2s;
+}
+
+.mode-switch.mentor-active span {
+  transform: translateX(20px);
+}
+
+.profile-avatar {
+  height: 32px;
+  width: 32px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #b5a48b, #45413b);
+  border: 2px solid #d6d0c6;
+  display: grid;
+  place-items: center;
+  color: white;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* --------------------------------------------------
+   Conversation area
+-------------------------------------------------- */
+
+.conversation {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background:
+    var(--gradient-fade-top), var(--gradient-fade-bottom), rgb(var(--color-bg));
+  box-shadow: inset 0 0 35px rgb(0 0 0 / 0.04);
+}
+
+.chat-messages {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 37px 14px 30px;
+  gap: 24px;
+}
+
+.chat-bubble {
+  max-width: 80%;
+  padding: 10px 11px;
+  background: rgb(var(--color-bg));
+  border-radius: 4px;
+  font-family: "Fustat", sans-serif;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  letter-spacing: -0.025em;
+}
+
+.user-message {
+  align-self: flex-end;
+  margin-right: 2px;
+  background: #1c1c1c;
+  color: #fff9f2;
+  border-radius: 4px 4px 4px 4px;
+  width: 295px;
+  max-width: 82%;
+}
+
+.assistant-message {
+  align-self: flex-start;
+  background: #1c1c1c;
+  color: #fff9f2;
+  max-width: 85%;
+}
+
+/* --------------------------------------------------
+   Problem Card
+-------------------------------------------------- */
+
+.problem-card {
+  width: 234px;
+  max-width: 100%;
+  border: 1px solid #1c1c1c;
+  border-radius: 5px;
+  overflow: hidden;
+  background: #1c1c1c;
+  color: #fff9f2;
+  margin-top: -12px;
+}
+
+.problem-heading {
+  height: 42px;
+  display: flex;
+  align-items: center;
+  padding: 0 9px;
+  background: rgb(var(--color-bg));
+  color: #1c1c1c;
+  font-size: 20px;
+  letter-spacing: -0.075em;
+  border-bottom: 1px solid #1c1c1c;
+}
+
+.problem-content {
+  padding: 11px 8px 8px;
+}
+
+.vehicle-details {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.vehicle-number {
+  font-family: "Fustat", sans-serif;
+  font-size: 16px;
+  line-height: 16px;
+  font-weight: 700;
+  letter-spacing: -0.05em;
+}
+
+.vehicle-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.vehicle-brand span {
+  font-size: 8px;
+  line-height: 8px;
+  letter-spacing: -0.05em;
+}
+
+.vehicle-brand strong {
+  font-size: 12px;
+  line-height: 12px;
+  font-weight: 500;
+  letter-spacing: -0.05em;
+}
+
+.problems-label {
+  font-size: 8px;
+  line-height: 12px;
+  font-weight: 300;
+  letter-spacing: 0.1em;
+  color: #b2aba4;
+  margin-bottom: 2px;
+}
+
+.problems-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.problem-row {
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-bottom: 1px solid #393735;
+}
+
+.problem-row:last-child {
+  border-bottom: none;
+}
+
+.problem-dot {
+  flex-shrink: 0;
+  width: 4px;
+  height: 4px;
+  background: #e33e3c;
+  border-radius: 50%;
+}
+
+.problem-text {
+  flex: 1;
+  font-family: "Fustat", sans-serif;
+  font-size: 8px;
+  line-height: 11px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  color: #fff9f2;
+}
+
+.camera-button {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid #88817a;
+  color: #fff9f2;
+  background: transparent;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+
+.problem-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 24px;
+}
+
+.problem-actions button {
+  height: 36px;
+  flex: 1;
+  border-radius: 4px;
+  font-family: "Fustat", sans-serif;
+  font-size: 12px;
+  line-height: 12px;
+  font-weight: 500;
+  letter-spacing: -0.05em;
+}
+
+.redo-button {
+  background: #fff;
+  color: #1c1c1c;
+}
+
+.confirm-button {
+  background: #e33e3c;
+  color: #fff9f2;
+}
+
+/* --------------------------------------------------
+   Bottom recording controls
+-------------------------------------------------- */
+
+.recording-controls {
+  height: 138px;
+  flex-shrink: 0;
+  padding: 0 30px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: rgb(var(--color-bg));
+  border-top: 1px solid rgb(var(--color-primary) / 0.35);
+  position: relative;
+  z-index: 3;
+}
+
+.control-button {
+  width: 40px;
+  height: 40px;
+  background: #1c1c1c;
+  color: #fff9f2;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+}
+
+.keyboard-button.selected {
+  background: #e33e3c;
+}
+
+.record-button {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  background: #e33e3c;
+  color: white;
+  display: grid;
+  place-items: center;
+  border: 4px solid rgb(var(--color-bg));
+  outline: 1px dashed #1c1c1c;
+  outline-offset: 4px;
+  transition:
+    background 0.2s,
+    transform 0.2s;
+}
+
+.record-button.recording {
+  background: #b52b2b;
+  transform: translate(-50%, -50%) scale(0.94);
+}
+
+.close-button {
+  margin-left: auto;
+}
+
+/* --------------------------------------------------
+   Responsive
+-------------------------------------------------- */
+
+@media (max-width: 360px) {
+  .chat-messages {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .problem-card {
+    width: 225px;
+  }
+
+  .recording-controls {
+    padding: 0 22px;
+  }
+}

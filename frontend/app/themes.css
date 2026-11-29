@@ -1,0 +1,86 @@
+/*
+ * Add a theme by copying a [data-theme] block, renaming it, and adding the
+ * name to THEMES in lib/theme.ts.
+ */
+:root {
+  --color-bg: 28 28 28;
+  --color-bg-deep: 20 19 19;
+  --color-surface: 40 38 37;
+  --color-line: 66 62 60;
+  --color-fg: 255 249 242;
+  --color-muted: 178 171 164;
+  --color-inverse: 255 249 242;
+  --color-on-inverse: 28 28 28;
+  --color-stage: 20 19 19;
+  --fade-top-alpha: 0.12;
+  --fade-bottom-alpha: 0.3;
+  --type-scale: 1; /* Raising this to 1.25 enlarges all type and card width. */
+
+  --color-primary: 227 62 60;
+  --color-primary-light: 240 96 90;
+  --color-primary-deep: 181 43 43;
+  --color-on-primary: 255 249 242;
+  --color-success: 61 220 132;
+
+  --gradient-brand: linear-gradient(
+    135deg,
+    rgb(var(--color-primary-light)),
+    rgb(var(--color-primary)) 55%,
+    rgb(var(--color-primary-deep))
+  );
+  --gradient-glow: radial-gradient(
+    120% 80% at 50% 0%,
+    rgb(var(--color-primary) / 0.28),
+    transparent 70%
+  );
+  --gradient-canvas: linear-gradient(
+    180deg,
+    rgb(var(--color-bg)),
+    rgb(var(--color-bg-deep))
+  );
+  --gradient-surface: linear-gradient(
+    180deg,
+    rgb(var(--color-surface)),
+    rgb(var(--color-bg))
+  );
+  --gradient-fade-top: linear-gradient(
+    180deg,
+    rgb(var(--color-fg) / var(--fade-top-alpha)),
+    transparent
+  );
+  --gradient-fade-bottom: linear-gradient(
+    0deg,
+    rgb(var(--color-primary) / var(--fade-bottom-alpha)),
+    transparent
+  );
+}
+
+[data-theme="dark"] {
+  --color-bg: 28 28 28;
+  --color-bg-deep: 20 19 19;
+  --color-surface: 40 38 37;
+  --color-line: 66 62 60;
+  --color-fg: 255 249 242;
+  --color-muted: 178 171 164;
+  --color-inverse: 255 249 242;
+  --color-on-inverse: 28 28 28;
+  --color-stage: 20 19 19;
+  --fade-top-alpha: 0.12;
+  --fade-bottom-alpha: 0.3;
+}
+
+[data-theme="light"] {
+  --color-bg: 255 249 242;
+  --color-bg-deep: 247 236 222;
+  --color-surface: 250 241 229;
+  --color-line: 232 219 205;
+  --color-fg: 28 28 28;
+  --color-muted: 104 98 93;
+  --color-inverse: 28 28 28;
+  --color-on-inverse: 255 249 242;
+  --color-stage: 232 219 205;
+  --fade-top-alpha: 0.25;
+  --fade-bottom-alpha: 0.35;
+
+  --color-success: 22 130 74;
+}

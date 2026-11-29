@@ -1,0 +1,19 @@
+- Scope: only /frontend. Never touch /backend.
+- Stack: Next.js 15 App Router, TypeScript strict, Tailwind 3.4, npm.
+- No "any". No dead code. No console.log. No default exports except Next.js pages, layouts and config.
+- Comments only where the reason is non-obvious. No JSDoc boilerplate.
+- Function components and small hooks; files under 150 lines; one component per file.
+- lib/types.ts is the protocol source of truth. Never change message shapes.
+- Only lib/config.ts reads environment variables.
+- Design system rules: never write raw hex, rgb or font names in components. Use only Tailwind semantic tokens (bg-bg, bg-surface, text-fg, text-muted, border-line, bg-primary, text-on-primary, bg-gradient-brand, font-serif, font-sans, and so on). Colours live only in app/themes.css, typography only in tailwind.config.ts, brand identity only in lib/brand.ts, user-visible strings only in lib/strings.ts.
+- Reusable look-and-feel goes into components/ui primitives (Button, Card, Chip, Em). Feature components compose primitives instead of repeating class strings. If a class combination appears 3 times, promote it to a primitive.
+- Variants use a plain object map keyed by variant name, not nested ternaries.
+- Typography comes only from .type-* classes defined in tailwind.config.ts; never set size, weight, letter-spacing or line-height in components.
+- Controls may look smaller than 48px but must use .hit-area so the tappable area is 48x48 minimum.
+- components/ui/icons.tsx may export many icons.
+- Each component keeps its Tailwind classes in a `styles` object at the top of the file.
+- Components get data via props; only hooks in lib/ own state.
+- Mobile: tap targets at least 48x48px, body text at least 18px, captions at least 16px, no hover-only interactions, use dvh not vh, respect safe-area insets.
+- The app always renders inside the phone frame (components/shell/PhoneFrame.tsx). Layout uses the frame's size, never the window's: no vw or vh units, no window-based breakpoints (sm:, md:, lg:) inside the app. Use h-full, w-full and container sizing only.
+- After every task run npm run lint, npm run typecheck and npm run build, and fix all errors before finishing.
+- Logo: drop files in public/brand/ and set paths in lib/brand.ts. Nothing else changes.

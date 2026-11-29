@@ -1,0 +1,77 @@
+@import "./themes.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply min-h-dvh bg-stage font-sans text-body text-fg antialiased;
+    overflow-x: hidden;
+  }
+}
+
+@layer components {
+  .phone-container {
+    container-type: size;
+  }
+
+  .phone-frame {
+    @apply relative h-dvh w-full overflow-hidden bg-bg;
+    isolation: isolate;
+    transform: translateZ(0);
+  }
+
+  .hit-area {
+    position: relative;
+  }
+
+  .hit-area::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 48px);
+    height: max(100%, 48px);
+    transform: translate(-50%, -50%);
+  }
+
+  [class*="type-"]:lang(hi),
+  :lang(hi) [class*="type-"] {
+    letter-spacing: 0;
+    font-style: normal;
+    line-height: 1.5;
+  }
+
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@media (min-width: 500px) and (min-height: 700px) {
+  .phone-frame {
+    width: theme("spacing.phone-w");
+    height: min(theme("spacing.phone-h"), calc(100dvh - 48px));
+    margin: 24px auto;
+    border: 1px solid rgb(var(--color-line));
+    border-radius: 40px;
+    box-shadow:
+      0 30px 80px -30px rgb(0 0 0 / 0.55),
+      0 10px 30px -12px rgb(0 0 0 / 0.45);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
