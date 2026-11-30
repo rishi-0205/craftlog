@@ -1,5 +1,14 @@
+export function getWsUrl(): string {
+  const envUrl = process.env.NEXT_PUBLIC_WS_URL?.trim();
+  if (envUrl) return envUrl;
+  if (typeof window !== "undefined") {
+    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+    return `${protocol}//${window.location.host}`;
+  }
+  return "ws://localhost:8000";
+}
+
 export const CONFIG = {
-  WS_URL: process.env.NEXT_PUBLIC_WS_URL ?? "ws://localhost:8000",
   AUDIO_MIME: "audio/webm;codecs=opus",
   CHUNK_MS: 250,
   RECONNECT_MAX_ATTEMPTS: 5,

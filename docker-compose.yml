@@ -1,0 +1,49 @@
+services:
+  backend:
+    build: ./backend
+    env_file:
+      - path: ./backend/.env
+        required: false
+    # ALLOWED_ORIGINS is already set in backend/.env; leave env_file as the source of truth.
+    expose:
+      - "8000"
+    restart: unless-stopped
+    networks:
+      - craftlog
+
+  frontend:
+    build: ./frontend
+    expose:
+      - "3000"
+    restart: unless-stopped
+    networks:
+      - craftlog
+    depends_on:
+      backend:
+        condition: service_started
+
+  caddy:
+    image: caddy:2
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    environment:
+      - SITE_ADDRESS
+    restart: unless-stopped
+    networks:
+      - craftlog
+    depends_on:
+      - backend
+      - frontend
+
+networks:
+  craftlog:
+    name: craftlog
+
+volumes:
+  caddy_data:
+  caddy_config:

@@ -1,5 +1,5 @@
 import WebSocket, { type RawData } from "ws";
-import { CONFIG } from "../lib/config";
+import { getWsUrl } from "../lib/config";
 import {
   agentSelect,
   parseServerMessage,
@@ -21,7 +21,7 @@ const out = (line: string): void => {
 function parseArgs(argv: string[]) {
   let agent: AgentKind = "scribe";
   let text: string | undefined;
-  let wsUrl: string = CONFIG.WS_URL;
+  let wsUrl: string = getWsUrl();
   for (const arg of argv) {
     if (arg === "--mentor") agent = "mentor";
     else if (arg.startsWith("--text=")) text = arg.slice(7);

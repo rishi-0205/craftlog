@@ -1,5 +1,5 @@
 import type { MutableRefObject } from "react";
-import { CONFIG } from "@/lib/config";
+import { CONFIG, getWsUrl } from "@/lib/config";
 import { parseServerMessage } from "@/lib/types";
 import type { ServerMessage } from "@/lib/types";
 
@@ -22,12 +22,12 @@ function forceSecureBase(base: string): string {
 }
 
 export function buildSocketUrl(sessionId: string): string {
-  const base = forceSecureBase(CONFIG.WS_URL).replace(/\/+$/, "");
+  const base = forceSecureBase(getWsUrl()).replace(/\/+$/, "");
   return `${base}/ws/${sessionId}`;
 }
 
 export function buildHttpUrl(path: string): string {
-  const http = CONFIG.WS_URL.replace(/^ws:/i, "http:").replace(/^wss:/i, "https:");
+  const http = getWsUrl().replace(/^ws:/i, "http:").replace(/^wss:/i, "https:");
   const base = forceSecureBase(http).replace(/\/+$/, "");
   return `${base}${path.startsWith("/") ? path : `/${path}`}`;
 }
