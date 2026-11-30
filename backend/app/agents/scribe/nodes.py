@@ -32,6 +32,12 @@ logger = logging.getLogger("craftlog.scribe")
 
 _VALID_ACTION_TYPES = {"change", "fix", "clean"}
 _VALID_UNITS = {"piece", "ml", "litre", "set"}
+_MAX_FIELD_ASKS = 2
+_PART_QUALIFIER_TOKENS = {"new", "old", "naya", "purana", "front", "rear", "left", "right"}
+_BARE_AMOUNT_PATTERN = re.compile(
+    r"^\s*(?:rs\.?|₹)?\s*(\d+(?:\.\d+)?)\s*(?:rupees?|rs\.?|रुपये|रुपे|रुपए|का|के|की)?\s*[।.?]*\s*$",
+    flags=re.IGNORECASE,
+)
 
 _AFFIRMATIVE_TOKENS = {
     "haan",
@@ -186,6 +192,52 @@ def _sanitize_parts(raw_parts: Any) -> list[dict[str, Any]]:
     return cleaned
 
 
+def _core_part_tokens(name: str) -> set[str]:
+    """Extract significant lowercase alphanumeric tokens from a part name."""
+    tokens = set(re.findall(r"[a-z0-9]+", normalize_part_name(name).lower()))
+    core = tokens - _PART_QUALIFIER_TOKENS
+    return core or tokens
+
+
+def _find_matching_part_idx(merged: list[dict[str, Any]], incoming_name: str) -> int | None:
+    """Match an incoming part by exact lowercase name, or token subset against unpriced parts."""
+    key = incoming_name.strip().lower()
+    for idx, existing_part in enumerate(merged):
+        if str(existing_part.get("name", "")).strip().lower() == key:
+            return idx
+
+    in_tokens = _core_part_tokens(incoming_name)
+    if not in_tokens:
+        return None
+    for idx, existing_part in enumerate(merged):
+        if existing_part.get("price") is not None:
+            continue
+        ex_tokens = _core_part_tokens(str(existing_part.get("name", "")))
+        if ex_tokens and (in_tokens <= ex_tokens or ex_tokens <= in_tokens):
+            return idx
+    return None
+
+
+def _extract_bare_amount(text: str) -> float | None:
+    """Parse a standalone rupee amount (e.g. '220 रुपे', '222 rupees') from a concise reply."""
+    match = _BARE_AMOUNT_PATTERN.match(text or "")
+    if not match:
+        return None
+    value = float(match.group(1))
+    return value if value >= 0 else None
+
+
+def _recompute_total_amount(card: dict[str, Any]) -> None:
+    """Recompute total_amount from priced parts + labour_charge when all parts are priced."""
+    parts = card.get("parts") or []
+    labour = card.get("labour_charge")
+    if labour is None:
+        return
+    if all(p.get("price") is not None for p in parts):
+        parts_sum = sum(float(p["quantity"]) * float(p["price"]) for p in parts)
+        card["total_amount"] = round(parts_sum + float(labour), 2)
+
+
 def _merge_parts_list(
     existing: list[dict[str, Any]],
     incoming: list[dict[str, Any]],
@@ -195,15 +247,12 @@ def _merge_parts_list(
     if overwrite or not existing:
         return incoming
     merged = [dict(p) for p in existing]
-    by_name = {str(p.get("name", "")).lower(): i for i, p in enumerate(merged)}
     for part in incoming:
-        key = str(part.get("name", "")).lower()
-        if key in by_name:
-            idx = by_name[key]
+        idx = _find_matching_part_idx(merged, str(part.get("name", "")))
+        if idx is not None:
             if merged[idx].get("price") is None and part.get("price") is not None:
                 merged[idx]["price"] = part["price"]
         else:
-            by_name[key] = len(merged)
             merged.append(part)
     return merged
 
@@ -249,21 +298,40 @@ def _merge_job_card(
         merged["parts"] = []
         parts_updated = bool(existing.get("parts"))
 
+    raw_not_replaced = extracted.get("not_replaced_parts") or []
+    if isinstance(raw_not_replaced, list) and merged.get("parts"):
+        drop_keys = {
+            k
+            for item in raw_not_replaced
+            if str(item).strip()
+            for k in (str(item).strip().lower(), normalize_part_name(str(item)).lower())
+        }
+        drop_tokens = [_core_part_tokens(dk) for dk in drop_keys]
+        kept_parts = [
+            p
+            for p in (merged.get("parts") or [])
+            if str(p.get("name", "")).strip().lower() not in drop_keys
+            and not any(_core_part_tokens(str(p.get("name", ""))) == dt for dt in drop_tokens if dt)
+        ]
+        if len(kept_parts) != len(merged.get("parts") or []):
+            merged["parts"] = kept_parts
+            parts_updated = True
+
     labour_updated = (
         extracted.get("labour_charge") is not None
         and merged.get("labour_charge") != existing.get("labour_charge")
     )
     stale_llm_total = extracted.get("total_amount") in (None, existing.get("total_amount"))
 
-    # Auto-calculate total_amount when absent, or recompute/reset when parts/labour change without a new explicit total
+    # Auto-calculate total_amount when absent, or recompute/reset whenever parts or labour change
     parts = merged.get("parts") or []
     all_parts_priced = all(p.get("price") is not None for p in parts)
-    if (parts_updated or labour_updated) and stale_llm_total and not all_parts_priced:
+    if (parts_updated or labour_updated) and not all_parts_priced and stale_llm_total:
         merged["total_amount"] = None
-    elif (merged.get("total_amount") is None or ((parts_updated or labour_updated) and stale_llm_total)) and merged.get("labour_charge") is not None:
-        if all_parts_priced:
-            parts_sum = sum(float(p["quantity"]) * float(p["price"]) for p in parts)
-            merged["total_amount"] = round(parts_sum + float(merged["labour_charge"]), 2)
+    elif (parts_updated or labour_updated) and all_parts_priced and merged.get("labour_charge") is not None:
+        _recompute_total_amount(merged)
+    elif merged.get("total_amount") is None:
+        _recompute_total_amount(merged)
 
     return merged
 
@@ -275,6 +343,7 @@ async def greet(state: ScribeState) -> dict[str, Any]:
         "messages": [AIMessage(content=GREETING_TEXT)],
         "job_card": state.get("job_card") or JobCard().model_dump(),
         "missing_fields": list(REQUIRED_FIELDS),
+        "asked_counts": {},
         "confirmed": False,
         "parts_confirmed_empty": False,
         "awaiting_confirm": False,
@@ -320,7 +389,7 @@ async def extract(
         user_prompt=user_prompt,
         retry_schema_hint=(
             '{"vehicle_number":null,"vehicle_model":null,"symptom":null,"diagnosis":null,'
-            '"actions":[],"parts":[],"parts_none":false,"labour_charge":null,"total_amount":null}'
+            '"actions":[],"parts":[],"not_replaced_parts":[],"parts_none":false,"labour_charge":null,"total_amount":null}'
         ),
         temperature=0.0,
         llm=llm,
@@ -334,13 +403,39 @@ async def extract(
     awaiting_correction = bool(state.get("awaiting_correction", False))
     merged_card = _merge_job_card(current_card, extracted, overwrite=awaiting_correction)
 
+    # Fallback: if we just asked for part_price and exactly 1 part still lacks price while user replied with a bare number
+    prior_missing = state.get("missing_fields") or []
+    if (
+        state.get("last_node") == "ask_next"
+        and prior_missing
+        and prior_missing[0] == "part_price"
+        and extracted.get("labour_charge") is None
+        and not any(isinstance(p, dict) and p.get("price") is not None for p in (extracted.get("parts") or []))
+    ):
+        bare_amount = _extract_bare_amount(latest_text)
+        if bare_amount is not None:
+            card_parts = [dict(p) for p in (merged_card.get("parts") or [])]
+            unpriced_idx = [i for i, p in enumerate(card_parts) if p.get("price") is None]
+            if len(unpriced_idx) == 1:
+                card_parts[unpriced_idx[0]]["price"] = bare_amount
+                merged_card["parts"] = card_parts
+                _recompute_total_amount(merged_card)
+
     parts_confirmed_empty = bool(state.get("parts_confirmed_empty", False))
     if extracted.get("parts_none") is True and not merged_card.get("parts"):
         parts_confirmed_empty = True
     elif merged_card.get("parts"):
         parts_confirmed_empty = False
 
-    missing = _compute_missing_fields(merged_card, parts_confirmed_empty)
+    raw_missing = _compute_missing_fields(merged_card, parts_confirmed_empty)
+    asked_counts = {
+        field: count
+        for field, count in (state.get("asked_counts") or {}).items()
+        if field in raw_missing
+    }
+    missing = [
+        field for field in raw_missing if asked_counts.get(field, 0) < _MAX_FIELD_ASKS
+    ]
     logger.info(
         "scribe.extract overwrite=%s missing=%s raw=%r",
         awaiting_correction,
@@ -350,6 +445,7 @@ async def extract(
     return {
         "job_card": merged_card,
         "missing_fields": missing,
+        "asked_counts": asked_counts,
         "parts_confirmed_empty": parts_confirmed_empty,
         "awaiting_correction": False,
         "awaiting_confirm": False,
@@ -374,7 +470,27 @@ async def ask_next(
     """Generate one short Devanagari Hindi follow-up question for the first missing field."""
     missing = state.get("missing_fields") or []
     first_missing = missing[0] if missing else "symptom"
-    question = FOLLOWUP_QUESTIONS.get(first_missing)
+    asked_counts = dict(state.get("asked_counts") or {})
+    asked_counts[first_missing] = asked_counts.get(first_missing, 0) + 1
+
+    if first_missing == "part_price":
+        parts = (state.get("job_card") or {}).get("parts") or []
+        unpriced_names = [
+            str(p.get("name", "")).strip()
+            for p in parts
+            if isinstance(p, dict) and p.get("price") is None and str(p.get("name", "")).strip()
+        ]
+        if unpriced_names:
+            names_str = ", ".join(unpriced_names)
+            if asked_counts[first_missing] >= 2:
+                question = f"{names_str} की कीमत कितनी थी? अगर नया पार्ट नहीं लगा तो बताओ।"
+            else:
+                question = f"{names_str} की कीमत कितनी थी?"
+        else:
+            question = FOLLOWUP_QUESTIONS["part_price"]
+    else:
+        question = FOLLOWUP_QUESTIONS.get(first_missing)
+
     if question is None:
         chat_model = llm or get_chat_model(temperature=0.2)
         resp = await chat_model.ainvoke(
@@ -392,6 +508,7 @@ async def ask_next(
 
     return {
         "messages": [AIMessage(content=question)],
+        "asked_counts": asked_counts,
         "awaiting_confirm": False,
         "last_node": "ask_next",
     }
@@ -462,6 +579,7 @@ async def ask_correct(state: ScribeState) -> dict[str, Any]:
     _ = state
     return {
         "messages": [AIMessage(content=ASK_CORRECT_TEXT)],
+        "asked_counts": {},
         "confirmed": False,
         "awaiting_confirm": False,
         "awaiting_correction": True,

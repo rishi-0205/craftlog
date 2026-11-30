@@ -187,6 +187,7 @@ def test_live_scribe_and_mentor_websocket_roundtrip() -> None:
                         flush=True,
                     )
                 assert "1." in diag["payload"]["text"]
+                assert not diag["payload"]["text"].lstrip().startswith("{")
     finally:
         if saved_job_id:
             async def _cleanup() -> None:

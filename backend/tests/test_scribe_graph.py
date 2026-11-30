@@ -388,3 +388,173 @@ def test_scribe_adds_part_despite_stale_parts_none_asks_price_and_confirms_sahi_
     saved = asyncio.run(handle_scribe_turn(session, WS_TYPE_TEXT_INPUT, {"text": "सही हैं."}, graph=graph))
     assert [m.type for m in saved] == [WS_TYPE_SAVED, WS_TYPE_AGENT_TEXT]
     assert saved[0].payload == {"job_id": "saved-job-hain-1"}
+
+
+def test_scribe_part_price_handles_cleaned_removal_fuzzy_merge_and_bare_amount() -> None:
+    """Cleaned part removal, token-subset merge, and bare rupee reply resolve part_price without duplicate parts."""
+    merged_parts = scribe_nodes._merge_parts_list(
+        [{"name": "Rear Brake Shoe", "quantity": 1.0, "unit": "piece", "price": None}],
+        [{"name": "Brake Shoe", "quantity": 1.0, "unit": "piece", "price": 220.0}],
+        overwrite=False,
+    )
+    assert len(merged_parts) == 1
+    assert merged_parts[0]["name"] == "Rear Brake Shoe"
+    assert merged_parts[0]["price"] == 220.0
+
+    # 1. Cleaned component mistakenly extracted as unpriced part -> removed via not_replaced_parts
+    initial = {
+        "vehicle_number": "UP32CD5678",
+        "vehicle_model": "TVS Jupiter 6G",
+        "symptom": "Rear brake noise",
+        "diagnosis": "Worn rear brake shoe",
+        "actions": [
+            {"type": "change", "description": "Rear Brake Shoe"},
+            {"type": "clean", "description": "Brake Drum"},
+        ],
+        "parts": [
+            {"name": "Rear Brake Shoe", "quantity": 1.0, "unit": "piece", "price": None},
+            {"name": "Brake Drum", "quantity": 1.0, "unit": "piece", "price": None},
+        ],
+        "not_replaced_parts": [],
+        "parts_none": False,
+        "labour_charge": 150,
+        "total_amount": None,
+    }
+    drop_drum = {
+        "vehicle_number": None,
+        "vehicle_model": None,
+        "symptom": None,
+        "diagnosis": None,
+        "actions": [],
+        "parts": [],
+        "not_replaced_parts": ["Brake Drum"],
+        "parts_none": False,
+        "labour_charge": None,
+        "total_amount": None,
+    }
+    bare_empty_llm = {
+        "vehicle_number": None,
+        "vehicle_model": None,
+        "symptom": None,
+        "diagnosis": None,
+        "actions": [],
+        "parts": [],
+        "not_replaced_parts": [],
+        "parts_none": False,
+        "labour_charge": None,
+        "total_amount": None,
+    }
+    graph = build_scribe_graph(llm=_make_fake_llm([initial, drop_drum, bare_empty_llm]))
+    session = VoiceSession(session_id="scribe-sess-clean-drop", agent_type="scribe")
+
+    asyncio.run(handle_scribe_turn(session, WS_TYPE_AGENT, {}, graph=graph))
+    t1 = asyncio.run(
+        handle_scribe_turn(
+            session,
+            WS_TYPE_TEXT_INPUT,
+            {"text": "UP32CD5678 Jupiter 6G rear brake shoe badla brake drum saaf kiya labour 150"},
+            graph=graph,
+        )
+    )
+    assert "Brake Drum" in t1[0].payload["text"]
+    assert "Rear Brake Shoe" in t1[0].payload["text"]
+
+    # Clarify Brake Drum was only cleaned -> only Rear Brake Shoe remains unpriced
+    t2 = asyncio.run(
+        handle_scribe_turn(
+            session,
+            WS_TYPE_TEXT_INPUT,
+            {"text": "Brake drum naya nahi lagaya, sirf saaf kiya"},
+            graph=graph,
+        )
+    )
+    assert len(session.graph_state["job_card"]["parts"]) == 1
+    assert "Rear Brake Shoe" in t2[0].payload["text"]
+
+    # Bare amount "220 रुपे" fills the single remaining unpriced part and completes card
+    t3 = asyncio.run(handle_scribe_turn(session, WS_TYPE_TEXT_INPUT, {"text": "220 रुपे"}, graph=graph))
+    assert t3[0].type == WS_TYPE_JOB_CARD
+    assert t3[0].payload["parts"][0]["price"] == 220.0
+    assert t3[0].payload["total_amount"] == 370.0
+
+
+def test_scribe_skips_stuck_followup_field_after_max_asks() -> None:
+    """Unresolved part_price never loops past _MAX_FIELD_ASKS; advances to job_card/confirm."""
+    unpriced = {
+        "vehicle_number": "UP32CD5678",
+        "vehicle_model": "TVS Jupiter 6G",
+        "symptom": "Rear brake noise",
+        "diagnosis": "Worn rear brake shoe",
+        "actions": [{"type": "change", "description": "Rear Brake Shoe"}],
+        "parts": [{"name": "Rear Brake Shoe", "quantity": 1.0, "unit": "piece", "price": None}],
+        "not_replaced_parts": [],
+        "parts_none": False,
+        "labour_charge": 150,
+        "total_amount": None,
+    }
+    noop = {
+        "vehicle_number": None,
+        "vehicle_model": None,
+        "symptom": None,
+        "diagnosis": None,
+        "actions": [],
+        "parts": [],
+        "not_replaced_parts": [],
+        "parts_none": False,
+        "labour_charge": None,
+        "total_amount": None,
+    }
+    graph = build_scribe_graph(llm=_make_fake_llm([unpriced, noop, noop]))
+    session = VoiceSession(session_id="scribe-sess-loop-guard", agent_type="scribe")
+
+    asyncio.run(handle_scribe_turn(session, WS_TYPE_AGENT, {}, graph=graph))
+    t1 = asyncio.run(handle_scribe_turn(session, WS_TYPE_TEXT_INPUT, {"text": "init"}, graph=graph))
+    assert "कीमत" in t1[0].payload["text"]
+
+    t2 = asyncio.run(handle_scribe_turn(session, WS_TYPE_TEXT_INPUT, {"text": "2 O BIS"}, graph=graph))
+    assert "कीमत" in t2[0].payload["text"]
+
+    # After 2 asks, Scribe must advance to job_card + confirm instead of asking a 3rd time
+    t3 = asyncio.run(handle_scribe_turn(session, WS_TYPE_TEXT_INPUT, {"text": "still unclear"}, graph=graph))
+    assert t3[0].type == WS_TYPE_JOB_CARD
+    assert "सही है?" in t3[1].payload["text"]
+
+
+def test_scribe_recomputes_total_when_labour_added_after_partial_llm_total() -> None:
+    """Partial total_amount from turn 1 must recompute to parts+labour once labour_charge arrives."""
+    merged = scribe_nodes._merge_job_card(
+        {
+            "vehicle_number": "UP32CD5678",
+            "vehicle_model": "TVS Jupiter 6G",
+            "symptom": "Brake noise",
+            "diagnosis": "Worn brake shoe",
+            "actions": [{"type": "fix", "description": "Rear Brake Shoe"}],
+            "parts": [{"name": "Rear Brake Shoe", "quantity": 1.0, "unit": "piece", "price": 220.0}],
+            "labour_charge": None,
+            "total_amount": 220.0,
+        },
+        {
+            "vehicle_number": None,
+            "vehicle_model": None,
+            "symptom": None,
+            "diagnosis": None,
+            "actions": [],
+            "parts": [],
+            "labour_charge": 150.0,
+            "total_amount": 370.0,
+        },
+        overwrite=False,
+    )
+    assert merged["total_amount"] == 370.0
+
+    # Also recompute even if LLM echoes the stale 220.0
+    merged_stale = scribe_nodes._merge_job_card(
+        {
+            "parts": [{"name": "Rear Brake Shoe", "quantity": 1.0, "unit": "piece", "price": 220.0}],
+            "labour_charge": None,
+            "total_amount": 220.0,
+        },
+        {"labour_charge": 150.0, "total_amount": 220.0},
+        overwrite=False,
+    )
+    assert merged_stale["total_amount"] == 370.0

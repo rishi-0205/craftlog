@@ -56,7 +56,7 @@ def _route_entry(state: ScribeState) -> Literal["greet", "extract", "save", "ask
 def _prepare_correction_if_needed(state: ScribeState) -> dict[str, Any]:
     """Ensure spoken corrections at confirm step enable field overwrite."""
     if state.get("awaiting_confirm"):
-        return {"awaiting_correction": True, "awaiting_confirm": False}
+        return {"awaiting_correction": True, "awaiting_confirm": False, "asked_counts": {}}
     return {}
 
 

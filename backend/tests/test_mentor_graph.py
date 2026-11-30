@@ -352,3 +352,18 @@ async def test_mentor_listen_recovers_from_length_finish_reason_error(
     assert factory_calls[0]["response_format"] is not None
     assert factory_calls[1]["json_mode"] is False
     assert factory_calls[1]["response_format"] is None
+
+
+def test_parse_diagnose_output_recovers_malformed_json_without_leaking_braces() -> None:
+    """Malformed JSON from XGrammar must extract diagnosis_hindi + UUIDs instead of leaking raw JSON."""
+    malformed = (
+        '{\n  "diagnosis_hindi": "स्पार्क प्लग खराब है।",\n'
+        '  "         "matching_job_ids": ["job-spark-1"]'
+    )
+    diag_text, matched = mentor_nodes._parse_diagnose_output(
+        malformed,
+        [_SPARK_PLUG_JOB, _AIR_FILTER_JOB],
+    )
+    assert diag_text == "स्पार्क प्लग खराब है।"
+    assert not str(diag_text).startswith("{")
+    assert matched == ["job-spark-1"]

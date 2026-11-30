@@ -111,6 +111,7 @@ async def invoke_json_with_retry(
     temperature: float = 0.1,
     llm: BaseChatModel | None = None,
     response_format: dict[str, Any] | None = None,
+    use_json_mode: bool = True,
     require_json: bool = True,
     log: logging.Logger | None = None,
     label: str = "llm.json",
@@ -122,8 +123,8 @@ async def invoke_json_with_retry(
     for attempt in range(2):
         chat_model = llm or get_chat_model(
             temperature=temperature,
-            json_mode=(attempt == 0),
-            response_format=(response_format if attempt == 0 else None),
+            json_mode=(use_json_mode and attempt == 0),
+            response_format=(response_format if (use_json_mode and attempt == 0) else None),
         )
         human_text = (
             user_prompt
@@ -146,15 +147,12 @@ async def invoke_json_with_retry(
             continue
 
         raw_output = str(response.content)
-        if not require_json:
-            try:
-                candidate = json.loads(strip_json_fences(raw_output))
-                return (candidate if isinstance(candidate, dict) else None), raw_output
-            except Exception:
-                return None, raw_output
+        stripped = strip_json_fences(raw_output)
+        if not require_json and not stripped.startswith("{"):
+            return None, raw_output
 
         try:
-            parsed = json.loads(strip_json_fences(raw_output))
+            parsed = json.loads(stripped)
             if isinstance(parsed, dict):
                 return parsed, raw_output
         except Exception:
@@ -162,6 +160,8 @@ async def invoke_json_with_retry(
         active_logger.warning("%s invalid JSON attempt=%d snippet=%r", label, attempt, raw_output[:300])
         failure_reason = raw_output
 
+    if not require_json:
+        return None, raw_output
     raise ExtractionError(f"{label} failed to return valid JSON after retry")
 
 

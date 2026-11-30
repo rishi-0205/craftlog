@@ -11,6 +11,7 @@ class ScribeState(TypedDict):
     messages: Annotated[list[Any], add_messages]
     job_card: dict[str, Any]
     missing_fields: list[str]
+    asked_counts: dict[str, int]
     confirmed: bool
     parts_confirmed_empty: bool
     awaiting_confirm: bool

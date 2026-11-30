@@ -92,24 +92,6 @@ _LISTEN_RESPONSE_FORMAT: dict[str, Any] = {
     },
 }
 
-_DIAGNOSE_RESPONSE_FORMAT: dict[str, Any] = {
-    "type": "json_schema",
-    "json_schema": {
-        "name": "mentor_diagnose",
-        "strict": True,
-        "schema": {
-            "type": "object",
-            "additionalProperties": False,
-            "properties": {
-                "diagnosis_hindi": {"type": "string"},
-                "matching_job_ids": {"type": "array", "items": {"type": "string"}},
-                "insufficient_data": {"type": "boolean"},
-            },
-            "required": ["diagnosis_hindi", "matching_job_ids", "insufficient_data"],
-        },
-    },
-}
-
 
 def _merge_unique(existing: list[str], incoming: list[str]) -> list[str]:
     """Append unique case-insensitive strings while preserving order."""
@@ -432,7 +414,25 @@ def _parse_diagnose_output(
     except Exception:
         pass
 
-    plain = raw.strip()
+    if stripped.startswith("{"):
+        if re.search(r'"insufficient_data"\s*:\s*true', stripped, flags=re.IGNORECASE):
+            return None, []
+        diag_match = re.search(r'"diagnosis_hindi"\s*:\s*"((?:[^"\\]|\\.)*)"', stripped)
+        if not diag_match:
+            return None, []
+        diag_text = diag_match.group(1).replace('\\"', '"').strip()
+        if (
+            not diag_text
+            or "paryapt data nahi" in diag_text.lower()
+            or "पर्याप्त डेटा नहीं" in diag_text
+        ):
+            return None, []
+        matched_ids = [jid for jid in valid_ids if jid in stripped]
+        if not matched_ids and retrieved and retrieved[0].get("id") is not None:
+            matched_ids = [str(retrieved[0]["id"])]
+        return diag_text, matched_ids
+
+    plain = stripped
     if (
         not plain
         or "paryapt data nahi" in plain.lower()
@@ -486,7 +486,7 @@ async def diagnose(
         retry_schema_hint='{"diagnosis_hindi":"...","matching_job_ids":[],"insufficient_data":false}',
         temperature=0.1,
         llm=llm,
-        response_format=_DIAGNOSE_RESPONSE_FORMAT,
+        use_json_mode=False,
         require_json=False,
         log=logger,
         label="mentor.diagnose",
