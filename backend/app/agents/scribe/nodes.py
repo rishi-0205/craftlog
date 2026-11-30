@@ -115,6 +115,13 @@ def _compute_missing_fields(job_card: dict[str, Any], parts_confirmed_empty: boo
         elif field_name == "parts":
             if not value and not parts_confirmed_empty:
                 missing.append(field_name)
+            elif (
+                isinstance(value, list)
+                and value
+                and job_card.get("total_amount") is None
+                and any(p.get("price") is None for p in value if isinstance(p, dict))
+            ):
+                missing.append("part_price")
         elif field_name == "labour_charge":
             if value is None:
                 missing.append(field_name)
@@ -181,6 +188,28 @@ def _sanitize_parts(raw_parts: Any) -> list[dict[str, Any]]:
     return cleaned
 
 
+def _merge_parts_list(
+    existing: list[dict[str, Any]],
+    incoming: list[dict[str, Any]],
+    overwrite: bool,
+) -> list[dict[str, Any]]:
+    """Merge part prices/additions during follow-up turns or replace on overwrite."""
+    if overwrite or not existing:
+        return incoming
+    merged = [dict(p) for p in existing]
+    by_name = {str(p.get("name", "")).lower(): i for i, p in enumerate(merged)}
+    for part in incoming:
+        key = str(part.get("name", "")).lower()
+        if key in by_name:
+            idx = by_name[key]
+            if merged[idx].get("price") is None and part.get("price") is not None:
+                merged[idx]["price"] = part["price"]
+        else:
+            by_name[key] = len(merged)
+            merged.append(part)
+    return merged
+
+
 def _merge_job_card(
     existing: dict[str, Any],
     extracted: dict[str, Any],
@@ -213,17 +242,23 @@ def _merge_job_card(
 
     new_parts = _sanitize_parts(extracted.get("parts"))
     parts_cleared = overwrite and extracted.get("parts_none") is True
+    parts_updated = False
     if parts_cleared:
         merged["parts"] = []
+        parts_updated = True
     elif new_parts:
-        if overwrite or not merged.get("parts"):
-            merged["parts"] = new_parts
+        updated_parts = _merge_parts_list(merged.get("parts") or [], new_parts, overwrite)
+        parts_updated = updated_parts != (merged.get("parts") or [])
+        merged["parts"] = updated_parts
 
-    # Auto-calculate total_amount when absent, or recompute during overwrite if charges/parts changed
-    charges_changed = overwrite and extracted.get("total_amount") is None and (
-        bool(new_parts) or parts_cleared or extracted.get("labour_charge") is not None
+    labour_updated = (
+        extracted.get("labour_charge") is not None
+        and merged.get("labour_charge") != existing.get("labour_charge")
     )
-    if (merged.get("total_amount") is None or charges_changed) and merged.get("labour_charge") is not None:
+    stale_llm_total = extracted.get("total_amount") in (None, existing.get("total_amount"))
+
+    # Auto-calculate total_amount when absent, or recompute when parts/labour change without a new explicit total
+    if (merged.get("total_amount") is None or ((parts_updated or labour_updated) and stale_llm_total)) and merged.get("labour_charge") is not None:
         parts = merged.get("parts") or []
         if all(p.get("price") is not None for p in parts):
             parts_sum = sum(float(p["quantity"]) * float(p["price"]) for p in parts)
@@ -352,7 +387,7 @@ async def ask_next(
             [
                 SystemMessage(
                     content=(
-                        "Ask one short follow-up question in Roman Hinglish (Latin script, no Devanagari) "
+                        "Ask one short follow-up question in Hindi (Devanagari script) "
                         f"under 15 words to get the missing field: {first_missing}."
                     )
                 )
@@ -369,17 +404,17 @@ async def ask_next(
 
 @traceable(name="scribe.confirm", run_type="chain")
 async def confirm(state: ScribeState) -> dict[str, Any]:
-    """Build a plain-language Roman Hinglish summary of job_card and ask for confirmation."""
+    """Build a plain-language Devanagari Hindi summary of job_card and ask for confirmation."""
     card = state.get("job_card") or {}
-    model = card.get("vehicle_model") or "Gaadi"
+    model = card.get("vehicle_model") or "वाहन"
     number = card.get("vehicle_number") or ""
-    header = f"Theek hai. {model}" + (f", {number}." if number else ".")
+    header = f"ठीक है। {model}" + (f", {number}।" if number else "।")
 
-    symptom = card.get("symptom") or "Nahi bataya"
-    diagnosis = card.get("diagnosis") or "Nahi bataya"
+    symptom = card.get("symptom") or "नहीं बताया"
+    diagnosis = card.get("diagnosis") or "नहीं बताया"
 
     actions = card.get("actions") or []
-    actions_str = ", ".join(a.get("description", "") for a in actions if a.get("description")) or "Koi nahi"
+    actions_str = ", ".join(a.get("description", "") for a in actions if a.get("description")) or "कोई नहीं"
 
     parts = card.get("parts") or []
     if parts:
@@ -393,22 +428,22 @@ async def confirm(state: ScribeState) -> dict[str, Any]:
             part_items.append(part_text)
         parts_str = ", ".join(part_items)
     else:
-        parts_str = "Koi part nahi"
+        parts_str = "कोई पार्ट नहीं"
 
     labour = card.get("labour_charge")
-    labour_str = f"{labour:g} rupaye" if labour is not None else "Nahi bataya"
+    labour_str = f"{labour:g} रुपये" if labour is not None else "नहीं बताया"
 
     lines = [
         header,
-        f"Dikkat: {symptom}.",
-        f"Wajah: {diagnosis}.",
-        f"Kaam: {actions_str}.",
-        f"Parts: {parts_str}.",
-        f"Labour charge: {labour_str}.",
+        f"दिक्कत: {symptom}।",
+        f"वजह: {diagnosis}।",
+        f"काम: {actions_str}।",
+        f"पार्ट्स: {parts_str}।",
+        f"लेबर चार्ज: {labour_str}।",
     ]
     if card.get("total_amount") is not None:
-        lines.append(f"Total: {card['total_amount']:g} rupaye.")
-    lines.append("Sahi hai?")
+        lines.append(f"कुल राशि: {card['total_amount']:g} रुपये।")
+    lines.append("सही है?")
 
     summary = "\n".join(lines)
     return {

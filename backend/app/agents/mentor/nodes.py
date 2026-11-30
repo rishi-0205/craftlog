@@ -136,7 +136,7 @@ def _rerank_jobs(jobs: list[dict[str, Any]], query: str) -> list[dict[str, Any]]
         base_sim = float(job.get("similarity_score", 0.0))
         haystack = _job_searchable_text(job)
         hits = sum(1 for tok in tokens if tok in haystack)
-        return base_sim + 0.04 * min(hits, 5)
+        return base_sim + 0.07 * min(hits, 5)
 
     return sorted(jobs, key=_score, reverse=True)
 
@@ -352,7 +352,7 @@ async def ask_clarify(
     ruled_out = state.get("ruled_out") or []
 
     if not retrieved and not symptoms:
-        question = "Gaadi ka model kaun sa hai aur start karte waqt kya dikkat aa rahi hai?"
+        question = "गाड़ी का मॉडल कौन सा है और स्टार्ट करते वक्त क्या दिक्कत आ रही है?"
     else:
         chat_model = llm or get_chat_model(temperature=0.2)
         prompt = CLARIFY_SYSTEM_PROMPT.format(
@@ -532,17 +532,17 @@ async def respond(state: MentorState) -> dict[str, Any]:
     steps_lines = (
         "\n".join(f"{idx}. {step}" for idx, step in enumerate(repair_steps, start=1))
         if repair_steps
-        else "1. Sambandhit part ki jaanch karo."
+        else "1. संबंधित पार्ट की जांच करें।"
     )
-    parts_str = ", ".join(part_names) if part_names else "Koi alag part nahi"
+    parts_str = ", ".join(part_names) if part_names else "कोई अलग पार्ट नहीं"
     case_count = len(active_jobs)
 
     reply = (
         f"{diagnosis}\n"
-        f"({case_count} pichhle maamlon mein yeh pattern mila.)\n"
-        f"Yeh karo:\n"
+        f"({case_count} पिछले मामलों में यह पैटर्न मिला।)\n"
+        f"यह करो:\n"
         f"{steps_lines}\n"
-        f"Zaroori parts: {parts_str}."
+        f"ज़रूरी पार्ट्स: {parts_str}।"
     )
 
     return {

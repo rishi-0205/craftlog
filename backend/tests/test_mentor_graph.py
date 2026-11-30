@@ -94,7 +94,7 @@ def test_mentor_clarify_then_diagnose_with_count_and_ruled_out_exclusion(
 
     greet = asyncio.run(handle_mentor_turn(session, WS_TYPE_AGENT, {}, graph=graph))
     assert greet[0].type == WS_TYPE_AGENT_TEXT
-    assert greet[0].payload["lang"] == "en-IN"
+    assert greet[0].payload["lang"] == "hi-IN"
 
     # Turn 1 -> ask_clarify
     turn1 = asyncio.run(
@@ -121,7 +121,7 @@ def test_mentor_clarify_then_diagnose_with_count_and_ruled_out_exclusion(
         )
     )
     reply_text = turn2[0].payload["text"]
-    assert "2 pichhle maamlon mein yeh pattern mila" in reply_text
+    assert "2 पिछले मामलों में यह पैटर्न मिला" in reply_text
     assert "1." in reply_text
     assert "Spark Plug" in reply_text
     assert "Battery" not in reply_text
@@ -215,7 +215,7 @@ def test_mentor_structured_diagnose_scopes_repair_steps_to_matched_jobs(
     reply = asyncio.run(handle_mentor_turn(session, WS_TYPE_TEXT_INPUT, {"text": "Plug mein spark nahi hai"}, graph=graph))
 
     text = reply[0].payload["text"]
-    assert "2 pichhle maamlon mein yeh pattern mila" in text
+    assert "2 पिछले मामलों में यह पैटर्न मिला" in text
     assert "Spark Plug" in text
     assert "Air Filter" not in text
 

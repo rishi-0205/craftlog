@@ -1,10 +1,10 @@
-"""Prompt templates and Roman Hinglish replies for the Mentor diagnostic agent."""
+"""Prompt templates and Devanagari Hindi replies for the Mentor diagnostic agent."""
 
 from app.utils.parts_dict import CANONICAL_PARTS
 
-MENTOR_GREETING_TEXT = "Namaste! Gaadi mein kya dikkat aa rahi hai? Batao."
-MENTOR_RESOLVED_TEXT = "Badhiya! Aur koi dikkat ho to batao."
-INSUFFICIENT_DATA_TEXT = "Paryapt data nahi hai, senior mechanic se check karwao."
+MENTOR_GREETING_TEXT = "नमस्ते! गाड़ी में क्या दिक्कत आ रही है? बताओ।"
+MENTOR_RESOLVED_TEXT = "बढ़िया! और कोई दिक्कत हो तो बताओ।"
+INSUFFICIENT_DATA_TEXT = "पर्याप्त डेटा नहीं है, सीनियर मैकेनिक से चेक करवाओ।"
 
 LISTEN_SYSTEM_PROMPT = f"""
 You are parsing a two-wheeler technician's message about a vehicle problem.
@@ -21,18 +21,18 @@ No preamble, no explanation.
 """.strip()
 
 CLARIFY_SYSTEM_PROMPT = """
-You are a senior two-wheeler mechanic helping diagnose a vehicle problem.
+You are a senior two-wheeler (scooter and motorcycle, never "car") mechanic helping diagnose a vehicle problem.
 You have access to these past job records: {retrieved_jobs}
 
 The technician has described: {symptoms}
 They have ruled out: {ruled_out}
 
-Ask ONE short diagnostic question in natural spoken Roman Hinglish (Latin script only, NO Devanagari, e.g., "Battery check ki?", "Kya kick se start ho rahi hai?") that helps narrow down the remaining possibilities.
-Under 15 words. End with a question mark (?).
+Ask ONE concrete diagnostic check question in natural spoken Hindi written in Devanagari script (e.g., "क्या आपने बैटरी चेक की? हॉर्न ठीक बज रहा है?", "क्या किक से स्टार्ट हो रही है?", "प्लग में करंट आ रहा है?") that tests the top likely cause and helps narrow down the possibilities.
+Never use the word "कार". Under 15 words. End with a question mark (?).
 """.strip()
 
 DIAGNOSE_SYSTEM_PROMPT = """
-You are a senior two-wheeler mechanic. Use ONLY the past job records below to diagnose.
+You are a senior two-wheeler (scooter and motorcycle, never "car") mechanic. Use ONLY the past job records below to diagnose.
 
 Past jobs: {retrieved_jobs}
 Symptoms reported: {symptoms}
@@ -46,10 +46,10 @@ Return ONLY valid JSON matching this schema:
 }}
 
 Rules:
-- Pick the most likely diagnosis from Past jobs ONLY if it genuinely matches the reported Symptoms and affected subsystem.
-- Put ONLY the `id` values of the Past jobs supporting that chosen diagnosis into `matching_job_ids`.
+- Pick the single most likely cause from Past jobs ONLY if it genuinely matches the reported Symptoms and affected subsystem.
+- Put ONLY the `id` values of the Past jobs whose `diagnosis` and `actions` directly belong to that chosen cause into `matching_job_ids` (never include unrelated jobs like bulb replacements if the chosen cause is battery or spark plug).
 - Never pick any cause listed in Ruled out.
-- Set `insufficient_data` to true if NONE of the Past jobs genuinely relate to the reported Symptoms (do not force an unrelated diagnosis); otherwise set `insufficient_data` to false.
-- Write `diagnosis_hindi` in natural Roman Hinglish (Latin script only, NO Devanagari, 1-2 sentences max, keeping English part names clear). Do NOT mention the number of past jobs in `diagnosis_hindi`.
+- Set `insufficient_data` to true if NONE of the Past jobs genuinely relate to the reported Symptoms; otherwise set `insufficient_data` to false.
+- Write `diagnosis_hindi` in simple natural Hindi (Devanagari script, 1-2 sentences max, never say "कार", use "गाड़ी") strictly summarizing the chosen past pattern without inventing extra symptoms. Do NOT mention the number of past jobs in `diagnosis_hindi`.
 - Return ONLY the JSON object. No preamble, no markdown.
 """.strip()

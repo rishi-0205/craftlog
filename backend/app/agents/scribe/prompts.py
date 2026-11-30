@@ -1,10 +1,10 @@
-"""Prompts, required fields, and Roman Hinglish follow-up templates for Scribe."""
+"""Prompts, required fields, and Devanagari follow-up templates for Scribe."""
 
 from app.utils.parts_dict import CANONICAL_PARTS
 
-GREETING_TEXT = "Namaste! Job poori ho gayi? Batao kya hua tha gaadi mein."
-ASK_CORRECT_TEXT = "Theek hai, kya badalna hai batao."
-SAVED_CONFIRMATION_TEXT = "Job card save ho gaya. Shukriya!"
+GREETING_TEXT = "नमस्ते! जॉब पूरी हो गई? बताओ क्या हुआ था गाड़ी में।"
+ASK_CORRECT_TEXT = "ठीक है, क्या बदलना है बताओ।"
+SAVED_CONFIRMATION_TEXT = "जॉब कार्ड सेव हो गया। शुक्रिया!"
 
 REQUIRED_FIELDS: list[str] = [
     "vehicle_number",
@@ -17,19 +17,20 @@ REQUIRED_FIELDS: list[str] = [
 ]
 
 FOLLOWUP_QUESTIONS: dict[str, str] = {
-    "vehicle_number": "Gaadi ka number kya hai?",
-    "vehicle_model": "Kaun sa model hai? Jaise Activa, Splendor, Pulsar.",
-    "symptom": "Gaadi mein kya dikkat thi?",
-    "diagnosis": "Dikkat ki asli wajah kya nikli?",
-    "actions": "Aapne kya kaam kiya? Koi part badla, saaf kiya, ya theek kiya?",
-    "parts": "Koi parts lage? Jaise spark plug, air filter, engine oil?",
-    "labour_charge": "Labour charge kitna rakha?",
+    "vehicle_number": "गाड़ी का नंबर क्या है?",
+    "vehicle_model": "कौन सा मॉडल है? जैसे Activa, Splendor, Pulsar।",
+    "symptom": "गाड़ी में क्या दिक्कत थी?",
+    "diagnosis": "दिक्कत की असली वजह क्या निकली?",
+    "actions": "आपने क्या काम किया? कोई पार्ट बदला, साफ़ किया, या ठीक किया?",
+    "parts": "कोई पार्ट्स लगे? जैसे स्पार्क प्लग, एयर फ़िल्टर, इंजन ऑयल?",
+    "part_price": "लगे हुए पार्ट्स की कीमत कितनी थी?",
+    "labour_charge": "लेबर चार्ज कितना रखा?",
 }
 
 EXTRACTION_SYSTEM_PROMPT = f"""
 You are a job card extraction assistant for a two-wheeler (scooter and motorcycle) service workshop in India.
 You will receive the recent conversation, the previous question asked, the current partial job card, and the technician's latest narration (in Hindi, English, or Hinglish—Devanagari or Roman script).
-Extract all new, implied, or corrected information and return ONLY valid JSON matching this schema:
+Extract every field explicitly stated in the narration (or directly answering the previous question) and return ONLY valid JSON matching this schema:
 
 {{
   "vehicle_number": string or null,
@@ -43,16 +44,14 @@ Extract all new, implied, or corrected information and return ONLY valid JSON ma
   "total_amount": number or null
 }}
 
-Rules:
-- Use two-wheeler terminology ("Vehicle" / "Scooter" / "Bike", never "Car") when summarizing symptoms or diagnoses in clean readable English.
-- Use `Previous question asked` and `Recent conversation` to resolve short or terse replies directly into the asked field.
-- Extract every explicitly stated or clearly implied field from a single narration (e.g., symptoms implied by repair outcome, root cause, action taken, parts consumed, and charges).
-- Normalize Hinglish/workshop slang part names into clean canonical English names (e.g., "plug"/"plag" -> "Spark Plug", "kaarbo"/"carbu" -> "Carburetor", "shocker" -> "Shock Absorber", "conset" -> "Cone Set", "tapit" -> "Tappet"). Prefer canonical names from: {", ".join(CANONICAL_PARTS)}.
-- Extract optional part prices (per unit) and total_amount when mentioned; otherwise null.
-- Set "parts_none": true when the technician states no parts were used/replaced, or during a correction when a previously assumed replacement was only cleaned/repaired/adjusted without replacing a part.
-- Do not invent information not supported by the conversation.
-- If a field is not mentioned or implied in this turn, return null for that field or empty list.
-- actions.type must be one of: change, fix, clean.
-- parts.unit must be one of: piece, ml, litre, set.
-- Return ONLY the JSON object. No explanation, no markdown, no preamble.
+Field Rules:
+- `vehicle_number` / `vehicle_model`: extract registration number and two-wheeler model (use "Vehicle"/"Scooter"/"Bike", never "Car").
+- `symptom`: extract the problem or behaviour reported (e.g. "start nahi ho rahi thi", "electric startup issue") whenever stated.
+- `diagnosis`: extract the root cause or faulty component discovered (e.g. "spark plug dead tha", "battery weak thi") ONLY when stated; leave `null` if only the symptom was described.
+- `actions`: extract ONLY when repair work performed is stated (`type` is `change`, `fix`, or `clean`; keep `description` as the component/work target like "Spark Plug" without repeating "Fixed"/"Changed"). Leave `[]` if no repair work was stated yet.
+- `parts`: normalize part names using canonical English names ({", ".join(CANONICAL_PARTS)}). Extract `price` and `total_amount` only when stated; leave `total_amount: null` when unpriced parts exist.
+- `parts_none`: set `true` ONLY when the technician explicitly says no parts were replaced/used (not when a part price was missed, e.g. "charge add nahi kiya").
+- If a field is not mentioned in this narration, return `null` / `[]` / `false`. Never invent unstated causes, repairs, or parts.
+- `parts.unit` must be one of: piece, ml, litre, set.
+- Return ONLY valid JSON. No explanation, no markdown, no preamble.
 """.strip()

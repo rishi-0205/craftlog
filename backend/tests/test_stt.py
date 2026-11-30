@@ -55,6 +55,17 @@ def test_sarvam_stt_provider_parses_transcript(monkeypatch: pytest.MonkeyPatch) 
     result = asyncio.run(provider.transcribe(b"audio-bytes", language="hi"))
     assert result == "स्पार्क प्लग बदल दिया"
 
+    _, post_kwargs = mock_client.post.call_args
+    assert post_kwargs["headers"] == {"api-subscription-key": "test-sarvam-key"}
+    assert post_kwargs["data"]["model"] == "saaras:v4"
+    assert post_kwargs["data"]["mode"] == "codemix"
+    assert post_kwargs["data"]["language_code"] == "hi-IN"
+    import json
+
+    keyterms = json.loads(post_kwargs["data"]["keyterms"])
+    assert 1 <= len(keyterms) <= 50
+    assert "Spark Plug" in keyterms
+
 
 def test_websocket_audio_and_text_input_contract(
     monkeypatch: pytest.MonkeyPatch,
@@ -73,7 +84,7 @@ def test_websocket_audio_and_text_input_contract(
         ws.send_json({"type": "agent", "payload": {"session_id": "session-test-1", "type": "scribe"}})
         greet = ws.receive_json()
         assert greet["type"] == "agent_text"
-        assert greet["payload"]["lang"] == "en-IN"
+        assert greet["payload"]["lang"] == "hi-IN"
 
         chunk_b64 = base64.b64encode(b"webm-chunk-bytes").decode("ascii")
         ws.send_json({"type": "audio_chunk", "payload": {"session_id": "session-test-1", "data": chunk_b64}})

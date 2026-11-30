@@ -1,5 +1,6 @@
 """Modular speech-to-text pipeline defaulting to Groq Whisper with Sarvam adapter."""
 
+import json
 import logging
 import time
 from typing import Protocol
@@ -9,8 +10,27 @@ from langsmith import traceable
 
 from app.config import Settings, get_settings
 from app.dependencies import TranscriptionError
+from app.utils.parts_dict import CANONICAL_PARTS
 
 logger = logging.getLogger("craftlog.stt")
+
+MIN_AUDIO_BYTES = 500
+MAX_AUDIO_BYTES = 2_000_000
+
+_WORKSHOP_TERMS = [
+    "Activa 6G",
+    "Splendor Plus",
+    "Pulsar 150",
+    "Jupiter",
+    "Access 125",
+    "TVS Pep+",
+    "Apache",
+    "electric start",
+    "self start",
+    "kick start",
+    "labour charge",
+]
+SARVAM_KEYTERMS: list[str] = list(dict.fromkeys([*CANONICAL_PARTS, *_WORKSHOP_TERMS]))[:50]
 
 HINGLISH_WORKSHOP_PROMPT = (
     "Activa 6G, Splendor Plus, Pulsar 150, Jupiter, Dio, "
@@ -85,8 +105,9 @@ class SarvamSTTProvider:
                     files={"file": ("audio.webm", audio_bytes, "audio/webm")},
                     data={
                         "model": self._model,
-                        "mode": "transcribe",
+                        "mode": "codemix",
                         "language_code": lang_code,
+                        "keyterms": json.dumps(SARVAM_KEYTERMS),
                     },
                 )
             if response.status_code >= 400:
@@ -112,9 +133,6 @@ def get_stt_provider(settings: Settings | None = None) -> BaseSTTProvider:
     return GroqWhisperProvider(api_key=cfg.groq_api_key)
 
 
-MIN_AUDIO_BYTES = 500
-
-
 @traceable(name="voice.stt.transcribe", run_type="tool")
 async def transcribe(
     audio_bytes: bytes,
@@ -127,6 +145,8 @@ async def transcribe(
         raise TranscriptionError("No audio data received")
     if len(audio_bytes) < MIN_AUDIO_BYTES:
         raise TranscriptionError("Audio too short, please hold the mic a bit longer")
+    if len(audio_bytes) > MAX_AUDIO_BYTES:
+        raise TranscriptionError("Audio clip too long, please keep it under 60 seconds")
 
     cfg = settings or get_settings()
     active_provider = provider or get_stt_provider(cfg)
@@ -138,7 +158,8 @@ async def transcribe(
     finally:
         elapsed_ms = (time.perf_counter_ns() - start_ns) / 1_000_000
         logger.info(
-            "stt.transcribe bytes=%s elapsed_ms=%.1f chars=%s",
+            "stt.transcribe provider=%s bytes=%s elapsed_ms=%.1f chars=%s",
+            type(active_provider).__name__,
             len(audio_bytes),
             elapsed_ms,
             len(transcript),

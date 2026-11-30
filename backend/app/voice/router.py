@@ -55,14 +55,14 @@ async def _default_agent_handler(
     """Temporary Phase 2 handler before Scribe and Mentor graphs are attached."""
     if event_type == WS_TYPE_AGENT:
         greeting = (
-            "Namaste! Job poori ho gayi? Batao kya hua tha gaadi mein."
+            "नमस्ते! जॉब पूरी हो गई? बताओ क्या हुआ था गाड़ी में।"
             if session.agent_type == "scribe"
-            else "Namaste! Gaadi mein kya dikkat aa rahi hai? Batao."
+            else "नमस्ते! गाड़ी में क्या दिक्कत आ रही है? बताओ।"
         )
         return [
             WSMessage(
                 type=WS_TYPE_AGENT_TEXT,
-                payload={"text": greeting, "lang": "en-IN"},
+                payload={"text": greeting, "lang": "hi-IN"},
             )
         ]
 
@@ -71,7 +71,7 @@ async def _default_agent_handler(
         return [
             WSMessage(
                 type=WS_TYPE_AGENT_TEXT,
-                payload={"text": text, "lang": "en-IN"},
+                payload={"text": text, "lang": "hi-IN"},
             )
         ]
 
