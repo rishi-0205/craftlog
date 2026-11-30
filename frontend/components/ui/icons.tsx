@@ -40,6 +40,20 @@ export function Close({ className = styles.icon }: IconProps) {
   );
 }
 
+export function Pause({ className = styles.icon }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className={className}
+      aria-hidden="true"
+      fill="currentColor"
+    >
+      <rect x="7" y="6" width="3.5" height="12" rx="1" />
+      <rect x="13.5" y="6" width="3.5" height="12" rx="1" />
+    </svg>
+  );
+}
+
 export function Camera({ className = styles.icon }: IconProps) {
   return (
     <svg viewBox="0 0 24 24" className={className} {...baseProps}>

@@ -18,7 +18,10 @@ type UseAudioRecorderOptions = {
   onError: (message: string) => void;
 };
 
-export function useAudioRecorder({ onFinish, onError }: UseAudioRecorderOptions) {
+export function useAudioRecorder({
+  onFinish,
+  onError,
+}: UseAudioRecorderOptions) {
   const [recording, setRecording] = useState(false);
   const streamRef = useRef<MediaStream | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -63,12 +66,16 @@ export function useAudioRecorder({ onFinish, onError }: UseAudioRecorderOptions)
     if (!mimeType) return onErrorRef.current(UI.micUnsupported);
     pressedRef.current = true;
     cancelledRef.current = false;
+    setRecording(true);
 
     try {
       streamRef.current = await ensureLiveStream(streamRef.current);
     } catch (err) {
       pressedRef.current = false;
-      if (!disposedRef.current) onErrorRef.current(mapMicError(err));
+      if (!disposedRef.current) {
+        setRecording(false);
+        onErrorRef.current(mapMicError(err));
+      }
       return;
     }
 
@@ -77,7 +84,10 @@ export function useAudioRecorder({ onFinish, onError }: UseAudioRecorderOptions)
       streamRef.current = null;
       return;
     }
-    if (!pressedRef.current || !streamRef.current) return;
+    if (!pressedRef.current || !streamRef.current) {
+      if (!disposedRef.current) setRecording(false);
+      return;
+    }
 
     const blobs: Blob[] = [];
     const startedAt = Date.now();
@@ -86,7 +96,10 @@ export function useAudioRecorder({ onFinish, onError }: UseAudioRecorderOptions)
       recorder = new MediaRecorder(streamRef.current, { mimeType });
     } catch (err) {
       pressedRef.current = false;
-      if (!disposedRef.current) onErrorRef.current(mapMicError(err));
+      if (!disposedRef.current) {
+        setRecording(false);
+        onErrorRef.current(mapMicError(err));
+      }
       return;
     }
     recorderRef.current = recorder;
@@ -97,6 +110,11 @@ export function useAudioRecorder({ onFinish, onError }: UseAudioRecorderOptions)
     recorder.onstop = async () => {
       recorderRef.current = null;
       if (disposedRef.current || cancelledRef.current) return;
+      const totalBytes = blobs.reduce((sum, blob) => sum + blob.size, 0);
+      if (totalBytes < CONFIG.MIN_AUDIO_BYTES) {
+        onErrorRef.current(UI.tooShort);
+        return;
+      }
       const chunks = await blobsToBase64Chunks(blobs);
       if (!disposedRef.current && !cancelledRef.current) {
         onFinishRef.current(chunks, Date.now() - startedAt);
@@ -104,10 +122,10 @@ export function useAudioRecorder({ onFinish, onError }: UseAudioRecorderOptions)
     };
 
     recorder.start(CONFIG.CHUNK_MS);
-    setRecording(true);
     maxTimerRef.current = setTimeout(stop, CONFIG.MAX_RECORDING_MS);
     void requestWakeLock().then((sentinel) => {
-      if (!pressedRef.current || disposedRef.current) void releaseWakeLock(sentinel);
+      if (!pressedRef.current || disposedRef.current)
+        void releaseWakeLock(sentinel);
       else wakeLockRef.current = sentinel;
     });
   }, [stop]);

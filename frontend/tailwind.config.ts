@@ -126,6 +126,10 @@ const config: Config = {
       borderRadius: {
         bubble: "6px",
         card: "6px",
+        mic: "24px",
+        "mic-circle": "42px",
+        "mic-ring": "32px",
+        "mic-ring-circle": "50px",
         tile: "8px",
         btn: "4px",
         pill: "9999px",
