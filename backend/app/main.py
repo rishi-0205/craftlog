@@ -4,9 +4,11 @@ import logging
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.config import Settings, get_settings
 
@@ -50,6 +52,7 @@ from app.agents.scribe.graph import handle_scribe_turn  # noqa: E402
 from app.db.client import get_supabase_client, reset_supabase_client  # noqa: E402
 from app.voice.router import register_agent_handler, router as voice_router  # noqa: E402
 from app.voice.session import destroy_session, sessions  # noqa: E402
+from app.warmup import WarmupCoordinator  # noqa: E402
 
 
 async def verify_startup_dependencies(settings: Settings) -> dict[str, str]:
@@ -101,18 +104,23 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     finally:
         for sid in list(sessions.keys()):
             destroy_session(sid)
+        warmup = getattr(application.state, "warmup", None)
+        if warmup is not None:
+            warmup.cancel()
         reset_supabase_client()
 
 
 def create_app() -> FastAPI:
     """Construct and configure the FastAPI application instance."""
     settings = get_settings()
+    coordinator = WarmupCoordinator()
     application = FastAPI(
         title="Craftlog Backend",
         description="Voice-first job logging and diagnostic AI engine for two-wheeler workshops.",
         version="0.1.0",
         lifespan=lifespan,
     )
+    application.state.warmup = coordinator
 
     application.add_middleware(
         CORSMiddleware,
@@ -130,6 +138,18 @@ def create_app() -> FastAPI:
     async def health() -> dict[str, str]:
         """Liveness health check endpoint."""
         return {"status": "ok"}
+
+    @application.post("/warmup")
+    async def start_warmup(wait: bool = Query(default=False)) -> JSONResponse:
+        """Start concurrent Modal model warmup and return current or final status."""
+        snapshot = await coordinator.trigger(wait=wait)
+        status_code = 202 if snapshot["status"] == "warming" else 200
+        return JSONResponse(content=snapshot, status_code=status_code)
+
+    @application.get("/warmup")
+    async def get_warmup() -> dict[str, Any]:
+        """Return live warmup status snapshot for polling clients."""
+        return coordinator.snapshot()
 
     return application
 
