@@ -7,6 +7,7 @@
 - lib/types.ts is the protocol source of truth. Never change message shapes.
 - Only lib/config.ts reads environment variables.
 - Design system rules: never write raw hex, rgb or font names in components. Use only Tailwind semantic tokens (bg-bg, bg-surface, text-fg, text-muted, border-line, bg-primary, text-on-primary, bg-gradient-brand, font-serif, font-sans, and so on). Colours live only in app/themes.css, typography only in tailwind.config.ts, brand identity only in lib/brand.ts, user-visible strings only in lib/strings.ts.
+- Fonts are self-hosted via @fontsource packages imported in app/layout.tsx; never use next/font/google.
 - Reusable look-and-feel goes into components/ui primitives (Button, Card, Chip, Em). Feature components compose primitives instead of repeating class strings. If a class combination appears 3 times, promote it to a primitive.
 - Variants use a plain object map keyed by variant name, not nested ternaries.
 - Typography comes only from .type-* classes defined in tailwind.config.ts; never set size, weight, letter-spacing or line-height in components.
