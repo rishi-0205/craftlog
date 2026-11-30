@@ -21,9 +21,10 @@ export function useReadyNotification(warmupStatus: WarmupStatus): void {
         window.removeEventListener("keydown", handleInteraction, true);
         window.removeEventListener("touchstart", handleInteraction, true);
         if (pendingRef.current && !notifiedRef.current) {
-          pendingRef.current = false;
-          notifiedRef.current = true;
-          void player.play();
+          if (player.play()) {
+            pendingRef.current = false;
+            notifiedRef.current = true;
+          }
         }
       });
     };
@@ -56,6 +57,7 @@ export function useReadyNotification(warmupStatus: WarmupStatus): void {
 
     if (warmupStatus === "warming") {
       notifiedRef.current = false;
+      pendingRef.current = false;
       return;
     }
 
@@ -65,13 +67,10 @@ export function useReadyNotification(warmupStatus: WarmupStatus): void {
     const player = playerRef.current;
     if (!player) return;
 
-    void player.play().then((played) => {
-      if (played) {
-        notifiedRef.current = true;
-        pendingRef.current = false;
-      } else {
-        pendingRef.current = true;
-      }
-    });
+    pendingRef.current = true;
+    if (player.play()) {
+      notifiedRef.current = true;
+      pendingRef.current = false;
+    }
   }, [warmupStatus]);
 }

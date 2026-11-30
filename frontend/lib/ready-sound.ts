@@ -36,7 +36,7 @@ function scheduleTone(
 
 export type ReadySoundPlayer = {
   unlock: () => Promise<boolean>;
-  play: () => Promise<boolean>;
+  play: () => boolean;
   dispose: () => void;
 };
 
@@ -68,13 +68,13 @@ export function createReadySoundPlayer(): ReadySoundPlayer {
     return audioCtx.state === "running";
   }
 
-  async function play(): Promise<boolean> {
-    const running = await unlock();
-    if (!running || !ctx) return false;
+  function play(): boolean {
+    const audioCtx = ensureContext();
+    if (!audioCtx || audioCtx.state !== "running") return false;
     try {
       // Soft two-note chime (C6 -> E6) at low gain so it is pleasant and never startling.
-      scheduleTone(ctx, 1046.5, 0, 0.22, 0.1);
-      scheduleTone(ctx, 1318.5, 0.11, 0.3, 0.12);
+      scheduleTone(audioCtx, 1046.5, 0, 0.22, 0.1);
+      scheduleTone(audioCtx, 1318.5, 0.11, 0.3, 0.12);
       return true;
     } catch {
       return false;
