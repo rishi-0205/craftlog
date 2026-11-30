@@ -18,7 +18,12 @@ from app.agents.scribe.prompts import (
     SAVED_CONFIRMATION_TEXT,
 )
 from app.agents.scribe.state import ScribeState
-from app.dependencies import ExtractionError, get_chat_model
+from app.dependencies import (
+    ExtractionError,
+    get_chat_model,
+    invoke_json_with_retry,
+    strip_json_fences,
+)
 from app.knowledge.store import save_job
 from app.schemas.job import Action, JobCard, Part
 from app.utils.parts_dict import normalize_part_name
@@ -92,24 +97,6 @@ def classify_confirmation_utterance(text: str) -> Literal["confirm", "reject", "
     ) and not any(neg in cleaned for neg in ("nahi", "nhi", "galat", "नहीं", "गलत", "change")):
         return "confirm"
     return "correct"
-
-
-def _strip_json_fences(raw: str) -> str:
-    """Remove optional <think> blocks and markdown code fences around JSON output."""
-    text = re.sub(r"<think>.*?</think>", "", raw, flags=re.DOTALL)
-    text = re.sub(r"<think>.*$", "", text, flags=re.DOTALL).strip()
-    if text.startswith("```"):
-        text = re.sub(r"^```(?:json)?\s*", "", text)
-        text = re.sub(r"\s*```$", "", text)
-    return text.strip()
-
-
-def _parse_json_dict(raw: str) -> dict[str, Any]:
-    """Parse a JSON object string into a dictionary."""
-    parsed = json.loads(_strip_json_fences(raw))
-    if not isinstance(parsed, dict):
-        raise ValueError("Extracted output is not a JSON object")
-    return parsed
 
 
 def _compute_missing_fields(job_card: dict[str, Any], parts_confirmed_empty: bool) -> list[str]:
@@ -328,32 +315,19 @@ async def extract(
         f"Technician narration: {latest_text}"
     )
 
-    chat_model = llm or get_chat_model(temperature=0.0, json_mode=True)
-    raw_content = ""
-    extracted: dict[str, Any] | None = None
-
-    for attempt in range(2):
-        prompt_messages = [
-            SystemMessage(content=EXTRACTION_SYSTEM_PROMPT),
-            HumanMessage(
-                content=user_prompt
-                if attempt == 0
-                else (
-                    f"{user_prompt}\n\n"
-                    f"Your previous output was invalid JSON ({raw_content[:200]}). "
-                    "Return ONLY a valid JSON object matching the schema."
-                )
-            ),
-        ]
-        response = await chat_model.ainvoke(prompt_messages)
-        raw_content = str(response.content)
-        try:
-            extracted = _parse_json_dict(raw_content)
-            break
-        except Exception:
-            logger.warning("scribe.extract invalid JSON attempt=%d snippet=%r", attempt, raw_content[:300])
-            extracted = None
-
+    extracted, raw_extract = await invoke_json_with_retry(
+        system_prompt=EXTRACTION_SYSTEM_PROMPT,
+        user_prompt=user_prompt,
+        retry_schema_hint=(
+            '{"vehicle_number":null,"vehicle_model":null,"symptom":null,"diagnosis":null,'
+            '"actions":[],"parts":[],"parts_none":false,"labour_charge":null,"total_amount":null}'
+        ),
+        temperature=0.0,
+        llm=llm,
+        require_json=True,
+        log=logger,
+        label="scribe.extract",
+    )
     if extracted is None:
         raise ExtractionError("LLM returned invalid JSON for job extraction after retry")
 
@@ -367,7 +341,12 @@ async def extract(
         parts_confirmed_empty = False
 
     missing = _compute_missing_fields(merged_card, parts_confirmed_empty)
-    logger.info("scribe.extract overwrite=%s missing=%s", awaiting_correction, missing)
+    logger.info(
+        "scribe.extract overwrite=%s missing=%s raw=%r",
+        awaiting_correction,
+        missing,
+        raw_extract[:200],
+    )
     return {
         "job_card": merged_card,
         "missing_fields": missing,
@@ -409,7 +388,7 @@ async def ask_next(
                 HumanMessage(content="Ask the follow-up question."),
             ]
         )
-        question = _strip_json_fences(str(resp.content))
+        question = strip_json_fences(str(resp.content)) or f"कृपया {first_missing} बताएं।"
 
     return {
         "messages": [AIMessage(content=question)],

@@ -19,7 +19,12 @@ from app.agents.mentor.prompts import (
 )
 from app.agents.mentor.state import MentorState
 from app.config import get_settings
-from app.dependencies import ExtractionError, get_chat_model
+from app.dependencies import (
+    ExtractionError,
+    get_chat_model,
+    invoke_json_with_retry,
+    strip_json_fences,
+)
 from app.knowledge.retrieval import search
 from app.utils.parts_dict import normalize_part_name
 
@@ -69,14 +74,41 @@ _FOLLOWUP_MARKERS = (
 )
 
 
-def _strip_json_fences(raw: str) -> str:
-    """Remove optional <think> blocks and markdown code fences around JSON output."""
-    text = re.sub(r"<think>.*?</think>", "", raw, flags=re.DOTALL)
-    text = re.sub(r"<think>.*$", "", text, flags=re.DOTALL).strip()
-    if text.startswith("```"):
-        text = re.sub(r"^```(?:json)?\s*", "", text)
-        text = re.sub(r"\s*```$", "", text)
-    return text.strip()
+_LISTEN_RESPONSE_FORMAT: dict[str, Any] = {
+    "type": "json_schema",
+    "json_schema": {
+        "name": "mentor_listen",
+        "strict": True,
+        "schema": {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "symptoms": {"type": "array", "items": {"type": "string"}},
+                "ruled_out": {"type": "array", "items": {"type": "string"}},
+                "failed_previous_diagnosis": {"type": "boolean"},
+            },
+            "required": ["symptoms", "ruled_out", "failed_previous_diagnosis"],
+        },
+    },
+}
+
+_DIAGNOSE_RESPONSE_FORMAT: dict[str, Any] = {
+    "type": "json_schema",
+    "json_schema": {
+        "name": "mentor_diagnose",
+        "strict": True,
+        "schema": {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "diagnosis_hindi": {"type": "string"},
+                "matching_job_ids": {"type": "array", "items": {"type": "string"}},
+                "insufficient_data": {"type": "boolean"},
+            },
+            "required": ["diagnosis_hindi", "matching_job_ids", "insufficient_data"],
+        },
+    },
+}
 
 
 def _merge_unique(existing: list[str], incoming: list[str]) -> list[str]:
@@ -190,33 +222,17 @@ async def listen(
         "{current_diagnosis}", current_diagnosis or "None"
     )
 
-    chat_model = llm or get_chat_model(temperature=0.0, json_mode=True)
-    parsed: dict[str, Any] | None = None
-    raw_output = ""
-
-    for attempt in range(2):
-        user_msg = (
-            latest_text
-            if attempt == 0
-            else (
-                f"{latest_text}\n\n"
-                f"Previous output was invalid JSON ({raw_output[:200]}). "
-                'Return ONLY {"symptoms": [...], "ruled_out": [...], "failed_previous_diagnosis": false}.'
-            )
-        )
-        response = await chat_model.ainvoke(
-            [SystemMessage(content=prompt), HumanMessage(content=user_msg)]
-        )
-        raw_output = str(response.content)
-        try:
-            candidate = json.loads(_strip_json_fences(raw_output))
-            if isinstance(candidate, dict):
-                parsed = candidate
-                break
-        except Exception:
-            logger.warning("mentor.listen invalid JSON attempt=%d snippet=%r", attempt, raw_output[:300])
-            parsed = None
-
+    parsed, _ = await invoke_json_with_retry(
+        system_prompt=prompt,
+        user_prompt=latest_text,
+        retry_schema_hint='{"symptoms": [...], "ruled_out": [...], "failed_previous_diagnosis": false}',
+        temperature=0.1,
+        llm=llm,
+        response_format=_LISTEN_RESPONSE_FORMAT,
+        require_json=True,
+        log=logger,
+        label="mentor.listen",
+    )
     if parsed is None:
         raise ExtractionError("Mentor listen node failed to parse JSON after retry")
 
@@ -368,7 +384,7 @@ async def ask_clarify(
                 HumanMessage(content="Ask one short clarifying question in Hindi."),
             ]
         )
-        raw_q = _strip_json_fences(str(response.content))
+        raw_q = strip_json_fences(str(response.content))
         cleaned_q = re.sub(r"[।.?\s]+$", "", raw_q)
         question = (cleaned_q or "गाड़ी में क्या दिक्कत आ रही है") + "?"
 
@@ -384,7 +400,7 @@ def _parse_diagnose_output(
 ) -> tuple[str | None, list[str]]:
     """Parse structured JSON diagnosis output with graceful fallback to plain prose."""
     valid_ids = {str(j["id"]): j for j in retrieved if j.get("id") is not None}
-    stripped = _strip_json_fences(raw)
+    stripped = strip_json_fences(raw)
 
     try:
         parsed = json.loads(stripped)
@@ -459,19 +475,22 @@ async def diagnose(
         state.get("attempted_diagnoses") or [],
     )
 
-    chat_model = llm or get_chat_model(temperature=0.1, json_mode=True)
     prompt = DIAGNOSE_SYSTEM_PROMPT.format(
         retrieved_jobs=json.dumps(retrieved, ensure_ascii=False),
         symptoms=", ".join(symptoms) or "None",
         ruled_out=", ".join(ruled_out) or "None",
     )
-    response = await chat_model.ainvoke(
-        [
-            SystemMessage(content=prompt),
-            HumanMessage(content="Diagnose the issue strictly from Past jobs and return JSON."),
-        ]
+    _, raw_output = await invoke_json_with_retry(
+        system_prompt=prompt,
+        user_prompt="Diagnose the issue strictly from Past jobs and return JSON.",
+        retry_schema_hint='{"diagnosis_hindi":"...","matching_job_ids":[],"insufficient_data":false}',
+        temperature=0.1,
+        llm=llm,
+        response_format=_DIAGNOSE_RESPONSE_FORMAT,
+        require_json=False,
+        log=logger,
+        label="mentor.diagnose",
     )
-    raw_output = str(response.content)
     diagnosis_text, matched_ids = _parse_diagnose_output(raw_output, retrieved)
 
     logger.info(

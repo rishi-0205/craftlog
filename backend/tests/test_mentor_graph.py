@@ -282,7 +282,7 @@ async def test_mentor_listen_truncates_oversized_invalid_output_on_retry() -> No
 
 
 def test_get_chat_model_strict_json_and_max_tokens() -> None:
-    """Verify get_chat_model defaults to max_tokens=2048 and toggles response_format."""
+    """Verify get_chat_model defaults to max_tokens=2048, repetition_penalty, and response_format."""
     from app.config import Settings
     from app.dependencies import get_chat_model
 
@@ -295,7 +295,60 @@ def test_get_chat_model_strict_json_and_max_tokens() -> None:
     text_llm = get_chat_model(temperature=0.2, settings=cfg)
     assert getattr(text_llm, "max_tokens", None) == 2048
     assert getattr(text_llm, "model_kwargs", {}) == {}
+    assert "repetition_penalty" not in getattr(text_llm, "extra_body", {})
 
     json_llm = get_chat_model(temperature=0.0, settings=cfg, json_mode=True)
     assert getattr(json_llm, "max_tokens", None) == 2048
     assert getattr(json_llm, "model_kwargs", {}) == {"response_format": {"type": "json_object"}}
+
+    schema_fmt = {"type": "json_schema", "json_schema": {"name": "s", "strict": True, "schema": {}}}
+    schema_llm = get_chat_model(temperature=0.1, settings=cfg, response_format=schema_fmt)
+    assert getattr(schema_llm, "model_kwargs", {}) == {"response_format": schema_fmt}
+
+    groq_cfg = Settings(llm_provider="groq", groq_api_key="test-key")
+    groq_llm = get_chat_model(temperature=0.1, settings=groq_cfg, response_format=schema_fmt)
+    assert getattr(groq_llm, "model_kwargs", {}) == {"response_format": {"type": "json_object"}}
+
+
+@pytest.mark.asyncio
+async def test_mentor_listen_recovers_from_length_finish_reason_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Ensure LengthFinishReasonError on attempt 0 falls back to json_mode=False on retry."""
+    from types import SimpleNamespace
+    from langchain_core.messages import AIMessage, HumanMessage
+    from openai import LengthFinishReasonError
+    from app import dependencies
+
+    factory_calls: list[dict[str, Any]] = []
+
+    class _FakeLLM:
+        def __init__(self, json_mode: bool) -> None:
+            self.json_mode = json_mode
+
+        async def ainvoke(self, messages: list[Any], **_: Any) -> AIMessage:
+            _ = messages
+            if self.json_mode:
+                raise LengthFinishReasonError(
+                    completion=SimpleNamespace(usage="CompletionUsage(completion_tokens=2048)")  # type: ignore[arg-type]
+                )
+            return AIMessage(
+                content='{"symptoms":["Engine noise"],"ruled_out":[],"failed_previous_diagnosis":false}'
+            )
+
+    def _fake_get_chat_model(**kwargs: Any) -> _FakeLLM:
+        factory_calls.append(kwargs)
+        return _FakeLLM(json_mode=bool(kwargs.get("json_mode")))
+
+    monkeypatch.setattr(dependencies, "get_chat_model", _fake_get_chat_model)
+
+    result = await mentor_nodes.listen(
+        {"messages": [HumanMessage(content="Engine awaz kar raha hai")], "turn_count": 0},
+    )
+
+    assert result["symptoms"] == ["Engine noise"]
+    assert len(factory_calls) == 2
+    assert factory_calls[0]["json_mode"] is True
+    assert factory_calls[0]["response_format"] is not None
+    assert factory_calls[1]["json_mode"] is False
+    assert factory_calls[1]["response_format"] is None
