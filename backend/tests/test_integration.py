@@ -11,7 +11,7 @@ from app.agents.mentor import nodes as mentor_nodes
 from app.agents.mentor.graph import build_mentor_graph, handle_mentor_turn
 from app.agents.scribe import nodes as scribe_nodes
 from app.agents.scribe.graph import build_scribe_graph, handle_scribe_turn
-from app.config import Settings
+from app.config import Settings, get_settings
 from app.dependencies import TranscriptionError
 from app.main import create_app
 from app.voice import router as voice_router
@@ -25,16 +25,35 @@ def test_health_and_cors_configuration(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "http://localhost:3000" in dev_settings.cors_origins
     assert "https://craftlog.vercel.app" in dev_settings.cors_origins
 
-    prod_settings = Settings(environment="production", allowed_origins="https://craftlog.vercel.app")
-    assert prod_settings.cors_origins == ["https://craftlog.vercel.app"]
+    prod_settings = Settings(environment="production", allowed_origins="https://the-craftlog.vercel.app/")
+    assert prod_settings.cors_origins == ["https://the-craftlog.vercel.app"]
 
     monkeypatch.setenv("ENVIRONMENT", "development")
-    app_instance = create_app()
-    with TestClient(app_instance) as client:
-        res = client.get("/health", headers={"Origin": "http://localhost:3000"})
-        assert res.status_code == 200
-        assert res.json() == {"status": "ok"}
-        assert res.headers.get("access-control-allow-origin") == "http://localhost:3000"
+    monkeypatch.setenv("ALLOWED_ORIGINS", "https://the-craftlog.vercel.app/")
+    get_settings.cache_clear()
+    try:
+        app_instance = create_app()
+        with TestClient(app_instance) as client:
+            res = client.get("/health", headers={"Origin": "http://localhost:3000"})
+            assert res.status_code == 200
+            assert res.json() == {"status": "ok"}
+            assert res.headers.get("access-control-allow-origin") == "http://localhost:3000"
+
+            vercel_res = client.get("/health", headers={"Origin": "https://the-craftlog.vercel.app"})
+            assert vercel_res.status_code == 200
+            assert vercel_res.headers.get("access-control-allow-origin") == "https://the-craftlog.vercel.app"
+
+            preflight = client.options(
+                "/warmup",
+                headers={
+                    "Origin": "https://the-craftlog.vercel.app",
+                    "Access-Control-Request-Method": "POST",
+                },
+            )
+            assert preflight.status_code == 200
+            assert preflight.headers.get("access-control-allow-origin") == "https://the-craftlog.vercel.app"
+    finally:
+        get_settings.cache_clear()
 
 
 def test_websocket_errors_do_not_close_socket(monkeypatch: pytest.MonkeyPatch) -> None:

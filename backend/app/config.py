@@ -46,7 +46,7 @@ class Settings(BaseSettings):
     mentor_retry_similarity: float = 0.20
 
     # CORS
-    allowed_origins: str = "http://localhost:3000"
+    allowed_origins: str = "http://localhost:3000,https://the-craftlog.vercel.app"
 
     # LangSmith
     langsmith_api_key: str = ""
@@ -56,7 +56,11 @@ class Settings(BaseSettings):
     @property
     def cors_origins(self) -> list[str]:
         """Parse comma-separated CORS origins, preserving localhost in development."""
-        origins = [origin.strip() for origin in self.allowed_origins.split(",") if origin.strip()]
+        origins = [
+            origin.strip().rstrip("/")
+            for origin in self.allowed_origins.split(",")
+            if origin.strip().rstrip("/")
+        ]
         if self.environment == "development" and "http://localhost:3000" not in origins:
             origins.insert(0, "http://localhost:3000")
         return origins or ["http://localhost:3000"]

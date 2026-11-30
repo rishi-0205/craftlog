@@ -1,10 +1,5 @@
-# Replace with your DuckDNS domain pointing to your Oracle Cloud VM public IP.
-# Copy to /etc/caddy/Caddyfile on the Oracle VM and reload Caddy.
+# Replace with your DuckDNS domain pointing to your AWS EC2 Elastic IP.
+# Copy to /etc/caddy/Caddyfile on the EC2 instance and reload Caddy.
 your-craftlog-subdomain.duckdns.org {
-    reverse_proxy 127.0.0.1:8000 {
-        header_up Host {http.reverse_proxy.upstream.host}
-        header_up X-Real-IP {remote_host}
-        header_up X-Forwarded-For {remote_host}
-        header_up X-Forwarded-Proto {scheme}
-    }
+    reverse_proxy 127.0.0.1:8000
 }
