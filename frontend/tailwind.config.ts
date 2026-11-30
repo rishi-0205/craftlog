@@ -32,6 +32,8 @@ const typeStyles: Record<string, TypeStyle> = {
   problem: ["sans", 8, 600, "-0.025em", 8],
   btn: ["sans", 12, 500, "-0.05em", 12],
   input: ["sans", 16, 400, "0", "auto"],
+  "modal-title": ["serif", 22, 600, "-0.03em", 28],
+  "modal-body": ["sans", 14, 400, "-0.01em", 21],
 };
 
 const typePlugin = plugin(({ addComponents }) => {
@@ -79,6 +81,7 @@ const config: Config = {
         "on-primary": "rgb(var(--color-on-primary) / <alpha-value>)",
         success: "rgb(var(--color-success) / <alpha-value>)",
         stage: "rgb(var(--color-stage) / <alpha-value>)",
+        scrim: "rgb(var(--color-scrim) / <alpha-value>)",
       },
       backgroundImage: {
         "gradient-brand": "var(--gradient-brand)",

@@ -54,6 +54,16 @@ export const UI = {
     "Is phone me Hindi awaaz install nahi hai. Settings me Google text-to-speech check karo.",
   jobCardTitle: "Job Card",
   dash: "—",
+  wakeupModal: {
+    heading: "A little heads-up!",
+    paragraphs: [
+      "Our models run on free-tier infrastructure, which means they automatically turn off when inactive.",
+      "Please leave us open in the background while we get everything ready. Once the models are loaded and ready to use, we'll play a notification sound to let you know.",
+      "This can take up to 5–7 minutes.",
+      "We really appreciate your patience and the wait!",
+    ],
+    continueBtn: "Got it, continue",
+  },
   labels: {
     problems: "Problems",
     parts: "Parts",

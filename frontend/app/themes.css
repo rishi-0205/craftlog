@@ -12,6 +12,7 @@
   --color-inverse: 255 249 242;
   --color-on-inverse: 28 28 28;
   --color-stage: 20 19 19;
+  --color-scrim: 20 19 19;
   --fade-top-alpha: 0.12;
   --fade-bottom-alpha: 0.3;
   --type-scale: 1; /* Raising this to 1.25 enlarges all type and card width. */
@@ -68,6 +69,7 @@
   --color-inverse: 255 249 242;
   --color-on-inverse: 28 28 28;
   --color-stage: 20 19 19;
+  --color-scrim: 20 19 19;
   --fade-top-alpha: 0.12;
   --fade-bottom-alpha: 0.3;
 

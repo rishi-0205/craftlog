@@ -10,6 +10,7 @@ import "@fontsource/noto-serif-devanagari/400.css";
 import { PhoneFrame } from "@/components/shell/PhoneFrame";
 import { ThemeScript } from "@/components/ui/ThemeScript";
 import { BRAND } from "@/lib/brand";
+import { WarmupProvider } from "@/lib/WarmupContext";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -38,7 +39,9 @@ export default function RootLayout({
         <ThemeScript />
       </head>
       <body>
-        <PhoneFrame>{children}</PhoneFrame>
+        <WarmupProvider>
+          <PhoneFrame>{children}</PhoneFrame>
+        </WarmupProvider>
       </body>
     </html>
   );
