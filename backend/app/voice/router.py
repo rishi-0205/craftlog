@@ -2,6 +2,7 @@
 
 import base64
 import json
+import logging
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -36,6 +37,7 @@ from app.voice.session import (
 from app.voice.stt import transcribe
 
 router = APIRouter()
+logger = logging.getLogger("craftlog.voice")
 
 AgentTurnHandler = Callable[[VoiceSession, str, dict[str, Any]], Awaitable[list[WSMessage]]]
 
@@ -53,14 +55,14 @@ async def _default_agent_handler(
     """Temporary Phase 2 handler before Scribe and Mentor graphs are attached."""
     if event_type == WS_TYPE_AGENT:
         greeting = (
-            "नमस्ते! जॉब पूरी हो गई? बताओ क्या हुआ था गाड़ी में।"
+            "Namaste! Job poori ho gayi? Batao kya hua tha gaadi mein."
             if session.agent_type == "scribe"
-            else "नमस्ते! गाड़ी में क्या दिक्कत आ रही है? बताओ।"
+            else "Namaste! Gaadi mein kya dikkat aa rahi hai? Batao."
         )
         return [
             WSMessage(
                 type=WS_TYPE_AGENT_TEXT,
-                payload={"text": greeting, "lang": "hi-IN"},
+                payload={"text": greeting, "lang": "en-IN"},
             )
         ]
 
@@ -69,7 +71,7 @@ async def _default_agent_handler(
         return [
             WSMessage(
                 type=WS_TYPE_AGENT_TEXT,
-                payload={"text": text, "lang": "hi-IN"},
+                payload={"text": text, "lang": "en-IN"},
             )
         ]
 
@@ -169,7 +171,8 @@ async def voice_websocket(websocket: WebSocket, session_id: str) -> None:
             await existing.websocket.close(code=1000)
         except Exception:
             pass
-    session, _reconnected = get_or_create_session(session_id, websocket)
+    session, reconnected = get_or_create_session(session_id, websocket)
+    logger.info("ws.connect session=%s reconnected=%s", session_id, reconnected)
 
     try:
         while True:
@@ -181,11 +184,13 @@ async def voice_websocket(websocket: WebSocket, session_id: str) -> None:
                 for reply in outbound:
                     await _send_ws_message(websocket, reply)
             except (CraftlogError, ValidationError, json.JSONDecodeError) as exc:
+                logger.warning("ws.error session=%s err=%s", session_id, exc)
                 await _send_ws_message(
                     websocket,
                     WSMessage(type=WS_TYPE_ERROR, payload={"message": str(exc)}),
                 )
             except Exception as exc:
+                logger.exception("ws.internal_error session=%s", session_id)
                 await _send_ws_message(
                     websocket,
                     WSMessage(
@@ -194,6 +199,7 @@ async def voice_websocket(websocket: WebSocket, session_id: str) -> None:
                     ),
                 )
     except WebSocketDisconnect:
+        logger.info("ws.disconnect session=%s", session_id)
         schedule_session_cleanup(session_id, websocket=websocket)
 
 

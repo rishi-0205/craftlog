@@ -48,7 +48,7 @@ def test_scribe_full_narration_and_button_confirm_saves(
 
     greet_msgs = asyncio.run(handle_scribe_turn(session, WS_TYPE_AGENT, {}, graph=graph))
     assert greet_msgs[0].type == WS_TYPE_AGENT_TEXT
-    assert greet_msgs[0].payload["lang"] == "hi-IN"
+    assert greet_msgs[0].payload["lang"] == "en-IN"
 
     turn1 = asyncio.run(
         handle_scribe_turn(
@@ -61,7 +61,7 @@ def test_scribe_full_narration_and_button_confirm_saves(
     assert [m.type for m in turn1] == [WS_TYPE_JOB_CARD, WS_TYPE_AGENT_TEXT]
     assert turn1[0].payload["parts"][0]["name"] == "Spark Plug"
     assert turn1[0].payload["total_amount"] == 430.0
-    assert "सही है?" in turn1[1].payload["text"]
+    assert "Sahi hai?" in turn1[1].payload["text"]
 
     confirm_msgs = asyncio.run(
         handle_scribe_turn(session, WS_TYPE_CONFIRM, {"confirmed": True}, graph=graph)
@@ -107,7 +107,7 @@ def test_scribe_missing_labour_asks_followup_then_spoken_haan_saves(
     )
     assert len(turn1) == 1
     assert turn1[0].type == WS_TYPE_AGENT_TEXT
-    assert "लेबर चार्ज" in turn1[0].payload["text"]
+    assert "Labour charge" in turn1[0].payload["text"]
 
     turn2 = asyncio.run(
         handle_scribe_turn(session, WS_TYPE_TEXT_INPUT, {"text": "150"}, graph=graph)
@@ -169,7 +169,7 @@ def test_scribe_reject_triggers_ask_correct_and_overwrites_field(
         handle_scribe_turn(session, WS_TYPE_TEXT_INPUT, {"text": "nahi"}, graph=graph)
     )
     assert len(reject) == 1
-    assert "क्या बदलना है" in reject[0].payload["text"]
+    assert "kya badalna hai" in reject[0].payload["text"]
 
     fixed = asyncio.run(
         handle_scribe_turn(session, WS_TYPE_TEXT_INPUT, {"text": "labour 150 hai"}, graph=graph)
@@ -188,3 +188,71 @@ def test_scribe_invalid_json_raises_extraction_error_after_retry() -> None:
         asyncio.run(
             handle_scribe_turn(session, WS_TYPE_TEXT_INPUT, {"text": "test"}, graph=graph)
         )
+
+
+def test_scribe_correction_clears_parts_and_saves_agent_transcript(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Correction setting parts_none=True clears parts, recomputes total, and saves full transcript."""
+    saved_payloads: list[dict[str, Any]] = []
+
+    async def fake_save_job(job_card: dict[str, Any], raw_transcript: str | None = None) -> str:
+        saved_payloads.append({"job_card": job_card, "raw_transcript": raw_transcript})
+        return "saved-job-corr-1"
+
+    monkeypatch.setattr(scribe_nodes, "save_job", fake_save_job)
+
+    initial = {
+        "vehicle_number": "AB12ZM1234",
+        "vehicle_model": "Honda Activa",
+        "symptom": "Vehicle not starting",
+        "diagnosis": "Dirty spark plug",
+        "actions": [{"type": "change", "description": "Replaced Spark Plug"}],
+        "parts": [{"name": "Spark Plug", "quantity": 1, "unit": "piece", "price": 180}],
+        "parts_none": False,
+        "labour_charge": 150,
+        "total_amount": None,
+    }
+    correction = {
+        "vehicle_number": None,
+        "vehicle_model": None,
+        "symptom": None,
+        "diagnosis": None,
+        "actions": [{"type": "clean", "description": "Cleaned Spark Plug"}],
+        "parts": [],
+        "parts_none": True,
+        "labour_charge": None,
+        "total_amount": None,
+    }
+    graph = build_scribe_graph(llm=_make_fake_llm([initial, correction]))
+    session = VoiceSession(session_id="scribe-sess-corr", agent_type="scribe")
+
+    asyncio.run(handle_scribe_turn(session, WS_TYPE_AGENT, {}, graph=graph))
+    t1 = asyncio.run(
+        handle_scribe_turn(
+            session,
+            WS_TYPE_TEXT_INPUT,
+            {"text": "Activa AB12ZM1234 start nahi ho rahi thi, plug badla 180, labour 150"},
+            graph=graph,
+        )
+    )
+    assert t1[0].payload["total_amount"] == 330.0
+    assert len(t1[0].payload["parts"]) == 1
+
+    asyncio.run(handle_scribe_turn(session, WS_TYPE_TEXT_INPUT, {"text": "nahi"}, graph=graph))
+    t2 = asyncio.run(
+        handle_scribe_turn(
+            session,
+            WS_TYPE_TEXT_INPUT,
+            {"text": "spark plug change nahi kiya, sirf saaf kiya"},
+            graph=graph,
+        )
+    )
+    assert t2[0].payload["parts"] == []
+    assert t2[0].payload["total_amount"] == 150.0
+
+    asyncio.run(handle_scribe_turn(session, WS_TYPE_CONFIRM, {"confirmed": True}, graph=graph))
+    assert len(saved_payloads) == 1
+    transcript = saved_payloads[0]["raw_transcript"] or ""
+    assert "Agent: Namaste!" in transcript
+    assert "User: Activa AB12ZM1234" in transcript

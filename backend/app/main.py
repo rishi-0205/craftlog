@@ -8,14 +8,23 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.agents.mentor.graph import handle_mentor_turn
-from app.agents.scribe.graph import handle_scribe_turn
 from app.config import Settings, get_settings
-from app.db.client import get_supabase_client, reset_supabase_client
-from app.voice.router import register_agent_handler, router as voice_router
-from app.voice.session import destroy_session, sessions
 
 logger = logging.getLogger("craftlog")
+
+
+def _configure_logging() -> None:
+    """Attach an INFO stream handler to the craftlog logger if none exists."""
+    craftlog_logger = logging.getLogger("craftlog")
+    craftlog_logger.setLevel(logging.INFO)
+    if not craftlog_logger.handlers:
+        handler = logging.StreamHandler()
+        handler.setLevel(logging.INFO)
+        handler.setFormatter(
+            logging.Formatter("%(asctime)s %(levelname)s [%(name)s] %(message)s")
+        )
+        craftlog_logger.addHandler(handler)
+    craftlog_logger.propagate = False
 
 
 def _sync_langsmith_env(settings: Settings) -> None:
@@ -27,9 +36,20 @@ def _sync_langsmith_env(settings: Settings) -> None:
         os.environ["LANGCHAIN_PROJECT"] = settings.langsmith_project
         os.environ["LANGCHAIN_TRACING_V2"] = "true"
         os.environ["LANGSMITH_TRACING"] = "true"
+        os.environ.setdefault("LANGSMITH_ENDPOINT", "https://api.smith.langchain.com")
     else:
         os.environ["LANGCHAIN_TRACING_V2"] = "false"
         os.environ["LANGSMITH_TRACING"] = "false"
+
+
+_configure_logging()
+_sync_langsmith_env(get_settings())
+
+from app.agents.mentor.graph import handle_mentor_turn  # noqa: E402
+from app.agents.scribe.graph import handle_scribe_turn  # noqa: E402
+from app.db.client import get_supabase_client, reset_supabase_client  # noqa: E402
+from app.voice.router import register_agent_handler, router as voice_router  # noqa: E402
+from app.voice.session import destroy_session, sessions  # noqa: E402
 
 
 async def verify_startup_dependencies(settings: Settings) -> dict[str, str]:

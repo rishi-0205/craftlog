@@ -132,7 +132,7 @@ def test_live_scribe_and_mentor_websocket_roundtrip() -> None:
 
                 confirm_prompt = ws.receive_json()
                 assert confirm_prompt["type"] == "agent_text"
-                assert "सही है?" in confirm_prompt["payload"]["text"]
+                assert "Sahi hai?" in confirm_prompt["payload"]["text"]
 
                 ws.send_json(
                     {"type": "text_input", "payload": {"session_id": scribe_sid, "text": "haan sahi hai"}}

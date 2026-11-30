@@ -130,6 +130,6 @@ async def handle_mentor_turn(
     return [
         WSMessage(
             type=WS_TYPE_AGENT_TEXT,
-            payload={"text": str(ai_messages[-1].content), "lang": "hi-IN"},
+            payload={"text": str(ai_messages[-1].content), "lang": "en-IN"},
         )
     ]

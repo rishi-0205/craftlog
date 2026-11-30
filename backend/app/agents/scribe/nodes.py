@@ -1,6 +1,7 @@
 """LangGraph node functions for the Scribe job-logging agent."""
 
 import json
+import logging
 import re
 from typing import Any, Literal
 
@@ -21,6 +22,8 @@ from app.dependencies import ExtractionError, get_chat_model
 from app.knowledge.store import save_job
 from app.schemas.job import Action, JobCard, Part
 from app.utils.parts_dict import normalize_part_name
+
+logger = logging.getLogger("craftlog.scribe")
 
 _VALID_ACTION_TYPES = {"change", "fix", "clean"}
 _VALID_UNITS = {"piece", "ml", "litre", "set"}
@@ -209,12 +212,18 @@ def _merge_job_card(
             merged["actions"] = new_actions
 
     new_parts = _sanitize_parts(extracted.get("parts"))
-    if new_parts:
+    parts_cleared = overwrite and extracted.get("parts_none") is True
+    if parts_cleared:
+        merged["parts"] = []
+    elif new_parts:
         if overwrite or not merged.get("parts"):
             merged["parts"] = new_parts
 
-    # Auto-calculate total_amount when absent and all part prices + labour are known
-    if merged.get("total_amount") is None and merged.get("labour_charge") is not None:
+    # Auto-calculate total_amount when absent, or recompute during overwrite if charges/parts changed
+    charges_changed = overwrite and extracted.get("total_amount") is None and (
+        bool(new_parts) or parts_cleared or extracted.get("labour_charge") is not None
+    )
+    if (merged.get("total_amount") is None or charges_changed) and merged.get("labour_charge") is not None:
         parts = merged.get("parts") or []
         if all(p.get("price") is not None for p in parts):
             parts_sum = sum(float(p["quantity"]) * float(p["price"]) for p in parts)
@@ -255,9 +264,16 @@ async def extract(
     latest_text = str(human_messages[-1].content)
     ai_messages = [m for m in messages[:-1] if isinstance(m, AIMessage)]
     last_question = str(ai_messages[-1].content) if ai_messages else "None"
+    recent_lines = [
+        f"{'User' if isinstance(m, HumanMessage) else 'Agent'}: {str(m.content).strip()}"
+        for m in messages[-6:]
+        if str(m.content).strip()
+    ]
+    recent_context = "\n".join(recent_lines) or "None"
 
     current_card = state.get("job_card") or JobCard().model_dump()
     user_prompt = (
+        f"Recent conversation:\n{recent_context}\n\n"
         f"Previous question asked: {last_question}\n"
         f"Current job card: {json.dumps(current_card, ensure_ascii=False)}\n"
         f"Technician narration: {latest_text}"
@@ -301,6 +317,7 @@ async def extract(
         parts_confirmed_empty = False
 
     missing = _compute_missing_fields(merged_card, parts_confirmed_empty)
+    logger.info("scribe.extract overwrite=%s missing=%s", awaiting_correction, missing)
     return {
         "job_card": merged_card,
         "missing_fields": missing,
@@ -335,7 +352,7 @@ async def ask_next(
             [
                 SystemMessage(
                     content=(
-                        "Ask one short follow-up question in Hindi (Devanagari script) "
+                        "Ask one short follow-up question in Roman Hinglish (Latin script, no Devanagari) "
                         f"under 15 words to get the missing field: {first_missing}."
                     )
                 )
@@ -352,17 +369,17 @@ async def ask_next(
 
 @traceable(name="scribe.confirm", run_type="chain")
 async def confirm(state: ScribeState) -> dict[str, Any]:
-    """Build a plain-language Devanagari Hindi summary of job_card and ask for confirmation."""
+    """Build a plain-language Roman Hinglish summary of job_card and ask for confirmation."""
     card = state.get("job_card") or {}
-    model = card.get("vehicle_model") or "वाहन"
+    model = card.get("vehicle_model") or "Gaadi"
     number = card.get("vehicle_number") or ""
-    header = f"ठीक है। {model}" + (f", {number}।" if number else "।")
+    header = f"Theek hai. {model}" + (f", {number}." if number else ".")
 
-    symptom = card.get("symptom") or "नहीं बताया"
-    diagnosis = card.get("diagnosis") or "नहीं बताया"
+    symptom = card.get("symptom") or "Nahi bataya"
+    diagnosis = card.get("diagnosis") or "Nahi bataya"
 
     actions = card.get("actions") or []
-    actions_str = ", ".join(a.get("description", "") for a in actions if a.get("description")) or "कोई नहीं"
+    actions_str = ", ".join(a.get("description", "") for a in actions if a.get("description")) or "Koi nahi"
 
     parts = card.get("parts") or []
     if parts:
@@ -376,22 +393,22 @@ async def confirm(state: ScribeState) -> dict[str, Any]:
             part_items.append(part_text)
         parts_str = ", ".join(part_items)
     else:
-        parts_str = "कोई पार्ट नहीं"
+        parts_str = "Koi part nahi"
 
     labour = card.get("labour_charge")
-    labour_str = f"{labour:g} रुपये" if labour is not None else "नहीं बताया"
+    labour_str = f"{labour:g} rupaye" if labour is not None else "Nahi bataya"
 
     lines = [
         header,
-        f"दिक्कत: {symptom}।",
-        f"वजह: {diagnosis}।",
-        f"काम: {actions_str}।",
-        f"पार्ट्स: {parts_str}।",
-        f"लेबर चार्ज: {labour_str}।",
+        f"Dikkat: {symptom}.",
+        f"Wajah: {diagnosis}.",
+        f"Kaam: {actions_str}.",
+        f"Parts: {parts_str}.",
+        f"Labour charge: {labour_str}.",
     ]
     if card.get("total_amount") is not None:
-        lines.append(f"कुल राशि: {card['total_amount']:g} रुपये।")
-    lines.append("सही है?")
+        lines.append(f"Total: {card['total_amount']:g} rupaye.")
+    lines.append("Sahi hai?")
 
     summary = "\n".join(lines)
     return {
@@ -418,13 +435,17 @@ async def ask_correct(state: ScribeState) -> dict[str, Any]:
 
 @traceable(name="scribe.save", run_type="chain")
 async def save(state: ScribeState) -> dict[str, Any]:
-    """Embed and save the confirmed job card to Supabase."""
+    """Embed and save the confirmed job card and full conversation transcript to Supabase."""
     messages = state.get("messages") or []
-    raw_transcript = "\n".join(
-        str(m.content) for m in messages if isinstance(m, HumanMessage) and str(m.content).strip()
-    ) or None
+    transcript_lines = [
+        f"{'User' if isinstance(m, HumanMessage) else 'Agent'}: {str(m.content).strip()}"
+        for m in messages
+        if isinstance(m, (HumanMessage, AIMessage)) and str(m.content).strip()
+    ]
+    raw_transcript = "\n".join(transcript_lines) or None
 
     job_id = await save_job(state.get("job_card") or {}, raw_transcript=raw_transcript)
+    logger.info("scribe.save job_id=%s transcript_turns=%s", job_id, len(transcript_lines))
     return {
         "messages": [AIMessage(content=SAVED_CONFIRMATION_TEXT)],
         "confirmed": True,

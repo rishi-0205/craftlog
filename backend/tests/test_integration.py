@@ -215,7 +215,7 @@ def test_end_to_end_scribe_saves_and_mentor_retrieves_over_websocket(
             ws.send_json({"type": "text_input", "payload": {"session_id": "e2e-mentor-1", "text": "Kick bhi nahi lag rahi"}})
             assert ws.receive_json()["type"] == "thinking"
             diag_msg = ws.receive_json()
-            assert "2 पिछले मामलों में यह पैटर्न मिला" in diag_msg["payload"]["text"]
+            assert "2 pichhle maamlon mein yeh pattern mila" in diag_msg["payload"]["text"]
             assert "Spark Plug" in diag_msg["payload"]["text"]
 
 

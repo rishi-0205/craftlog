@@ -73,7 +73,7 @@ def test_websocket_audio_and_text_input_contract(
         ws.send_json({"type": "agent", "payload": {"session_id": "session-test-1", "type": "scribe"}})
         greet = ws.receive_json()
         assert greet["type"] == "agent_text"
-        assert greet["payload"]["lang"] == "hi-IN"
+        assert greet["payload"]["lang"] == "en-IN"
 
         chunk_b64 = base64.b64encode(b"webm-chunk-bytes").decode("ascii")
         ws.send_json({"type": "audio_chunk", "payload": {"session_id": "session-test-1", "data": chunk_b64}})

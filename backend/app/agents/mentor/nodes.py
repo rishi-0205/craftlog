@@ -251,7 +251,8 @@ async def listen(
         repair_steps = []
         matched_ids = []
 
-    next_turn = state.get("turn_count", 0) + 1
+    has_diagnostic_signal = bool(new_symptoms or new_ruled_out or failed_prev)
+    next_turn = state.get("turn_count", 0) + (1 if has_diagnostic_signal else 0)
     logger.info(
         "mentor.listen turn=%s symptoms=%s ruled_out=%s failed_prev=%s",
         next_turn,
@@ -351,7 +352,7 @@ async def ask_clarify(
     ruled_out = state.get("ruled_out") or []
 
     if not retrieved and not symptoms:
-        question = "गाड़ी का मॉडल कौन सा है और स्टार्ट करते वक्त क्या दिक्कत आ रही है?"
+        question = "Gaadi ka model kaun sa hai aur start karte waqt kya dikkat aa rahi hai?"
     else:
         chat_model = llm or get_chat_model(temperature=0.2)
         prompt = CLARIFY_SYSTEM_PROMPT.format(
@@ -382,7 +383,11 @@ def _parse_diagnose_output(
             if parsed.get("insufficient_data"):
                 return None, []
             diag_text = str(parsed.get("diagnosis_hindi") or "").strip()
-            if not diag_text or "पर्याप्त डेटा नहीं" in diag_text:
+            if (
+                not diag_text
+                or "paryapt data nahi" in diag_text.lower()
+                or "पर्याप्त डेटा नहीं" in diag_text
+            ):
                 return None, []
             raw_ids = [str(jid) for jid in (parsed.get("matching_job_ids") or [])]
             matched_ids = [jid for jid in raw_ids if jid in valid_ids]
@@ -393,7 +398,11 @@ def _parse_diagnose_output(
         pass
 
     plain = raw.strip()
-    if not plain or "पर्याप्त डेटा नहीं" in plain:
+    if (
+        not plain
+        or "paryapt data nahi" in plain.lower()
+        or "पर्याप्त डेटा नहीं" in plain
+    ):
         return None, []
     if not retrieved:
         return plain, []
@@ -523,17 +532,17 @@ async def respond(state: MentorState) -> dict[str, Any]:
     steps_lines = (
         "\n".join(f"{idx}. {step}" for idx, step in enumerate(repair_steps, start=1))
         if repair_steps
-        else "1. संबंधित पार्ट की जांच करें।"
+        else "1. Sambandhit part ki jaanch karo."
     )
-    parts_str = ", ".join(part_names) if part_names else "कोई अलग पार्ट नहीं"
+    parts_str = ", ".join(part_names) if part_names else "Koi alag part nahi"
     case_count = len(active_jobs)
 
     reply = (
         f"{diagnosis}\n"
-        f"({case_count} पिछले मामलों में यह पैटर्न मिला।)\n"
-        f"यह करो:\n"
+        f"({case_count} pichhle maamlon mein yeh pattern mila.)\n"
+        f"Yeh karo:\n"
         f"{steps_lines}\n"
-        f"ज़रूरी पार्ट्स: {parts_str}।"
+        f"Zaroori parts: {parts_str}."
     )
 
     return {

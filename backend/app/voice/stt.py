@@ -1,5 +1,6 @@
 """Modular speech-to-text pipeline defaulting to Groq Whisper with Sarvam adapter."""
 
+import logging
 import time
 from typing import Protocol
 
@@ -9,9 +10,10 @@ from langsmith import traceable
 from app.config import Settings, get_settings
 from app.dependencies import TranscriptionError
 
+logger = logging.getLogger("craftlog.stt")
+
 HINGLISH_WORKSHOP_PROMPT = (
-    "Indian two-wheeler service center Hinglish conversation. "
-    "Common terms: Activa 6G, Splendor Plus, Pulsar 150, Jupiter, Dio, "
+    "Activa 6G, Splendor Plus, Pulsar 150, Jupiter, Dio, "
     "spark plug, carburetor, air filter, oil filter, brake shoe, brake pad, "
     "clutch cable, accelerator cable, battery, engine oil, coolant, labour charge."
 )
@@ -129,9 +131,15 @@ async def transcribe(
     cfg = settings or get_settings()
     active_provider = provider or get_stt_provider(cfg)
     start_ns = time.perf_counter_ns()
+    transcript = ""
     try:
         transcript = await active_provider.transcribe(audio_bytes, language=language)
         return transcript
     finally:
         elapsed_ms = (time.perf_counter_ns() - start_ns) / 1_000_000
-        _ = elapsed_ms
+        logger.info(
+            "stt.transcribe bytes=%s elapsed_ms=%.1f chars=%s",
+            len(audio_bytes),
+            elapsed_ms,
+            len(transcript),
+        )

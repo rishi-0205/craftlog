@@ -1,10 +1,10 @@
-"""Prompt templates and Devanagari Hindi replies for the Mentor diagnostic agent."""
+"""Prompt templates and Roman Hinglish replies for the Mentor diagnostic agent."""
 
 from app.utils.parts_dict import CANONICAL_PARTS
 
-MENTOR_GREETING_TEXT = "नमस्ते! गाड़ी में क्या दिक्कत आ रही है? बताओ।"
-MENTOR_RESOLVED_TEXT = "बढ़िया! और कोई दिक्कत हो तो बताओ।"
-INSUFFICIENT_DATA_TEXT = "पर्याप्त डेटा नहीं है, सीनियर मैकेनिक से चेक करवाओ।"
+MENTOR_GREETING_TEXT = "Namaste! Gaadi mein kya dikkat aa rahi hai? Batao."
+MENTOR_RESOLVED_TEXT = "Badhiya! Aur koi dikkat ho to batao."
+INSUFFICIENT_DATA_TEXT = "Paryapt data nahi hai, senior mechanic se check karwao."
 
 LISTEN_SYSTEM_PROMPT = f"""
 You are parsing a two-wheeler technician's message about a vehicle problem.
@@ -27,7 +27,7 @@ You have access to these past job records: {retrieved_jobs}
 The technician has described: {symptoms}
 They have ruled out: {ruled_out}
 
-Ask ONE short diagnostic question in natural spoken Hindi written in Devanagari script (e.g., "बैटरी चेक की?", "क्या किक से स्टार्ट हो रही है?") that helps narrow down the remaining possibilities.
+Ask ONE short diagnostic question in natural spoken Roman Hinglish (Latin script only, NO Devanagari, e.g., "Battery check ki?", "Kya kick se start ho rahi hai?") that helps narrow down the remaining possibilities.
 Under 15 words. End with a question mark (?).
 """.strip()
 
@@ -46,10 +46,10 @@ Return ONLY valid JSON matching this schema:
 }}
 
 Rules:
-- Pick the most likely diagnosis from Past jobs that matches the reported Symptoms (even if only 1 or 2 jobs in Past jobs match while others are unrelated).
+- Pick the most likely diagnosis from Past jobs ONLY if it genuinely matches the reported Symptoms and affected subsystem.
 - Put ONLY the `id` values of the Past jobs supporting that chosen diagnosis into `matching_job_ids`.
 - Never pick any cause listed in Ruled out.
-- Set `insufficient_data` to true ONLY if NONE of the Past jobs relate to the reported Symptoms; otherwise set `insufficient_data` to false.
-- Write `diagnosis_hindi` in natural Hindi (Devanagari script, 2-3 sentences max, keeping vehicle/part names clear) and state how many past jobs support it.
+- Set `insufficient_data` to true if NONE of the Past jobs genuinely relate to the reported Symptoms (do not force an unrelated diagnosis); otherwise set `insufficient_data` to false.
+- Write `diagnosis_hindi` in natural Roman Hinglish (Latin script only, NO Devanagari, 1-2 sentences max, keeping English part names clear). Do NOT mention the number of past jobs in `diagnosis_hindi`.
 - Return ONLY the JSON object. No preamble, no markdown.
 """.strip()
