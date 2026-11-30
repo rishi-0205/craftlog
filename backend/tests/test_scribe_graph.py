@@ -322,3 +322,69 @@ def test_scribe_asks_part_price_when_missing_and_recomputes_stale_total(
     )
     assert t3[0].type == WS_TYPE_JOB_CARD
     assert t3[0].payload["total_amount"] == 4000.0
+
+
+def test_scribe_adds_part_despite_stale_parts_none_asks_price_and_confirms_sahi_hain(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Adding an unpriced part during confirm overrides parts_none, asks price, and 'सही हैं.' saves."""
+    monkeypatch.setattr(scribe_nodes, "save_job", AsyncMock(return_value="saved-job-hain-1"))
+
+    initial_no_parts = {
+        "vehicle_number": "UP32H1624",
+        "vehicle_model": "TVS Jupiter 6G",
+        "symptom": "Engine noise",
+        "diagnosis": "Dirt in carburetor",
+        "actions": [{"type": "change", "description": "Carburetor"}],
+        "parts": [],
+        "parts_none": True,
+        "labour_charge": 1000,
+        "total_amount": None,
+    }
+    added_part_with_stale_flag = {
+        "vehicle_number": None,
+        "vehicle_model": None,
+        "symptom": None,
+        "diagnosis": None,
+        "actions": [],
+        "parts": [{"name": "Carburetor", "quantity": 1, "unit": "piece", "price": None}],
+        "parts_none": True,
+        "labour_charge": None,
+        "total_amount": 1000,
+    }
+    priced_part = {
+        "vehicle_number": None,
+        "vehicle_model": None,
+        "symptom": None,
+        "diagnosis": None,
+        "actions": [],
+        "parts": [{"name": "Carburetor", "quantity": 1, "unit": "piece", "price": 1200}],
+        "parts_none": False,
+        "labour_charge": None,
+        "total_amount": None,
+    }
+    graph = build_scribe_graph(llm=_make_fake_llm([initial_no_parts, added_part_with_stale_flag, priced_part]))
+    session = VoiceSession(session_id="scribe-sess-hain", agent_type="scribe")
+
+    asyncio.run(handle_scribe_turn(session, WS_TYPE_AGENT, {}, graph=graph))
+    t1 = asyncio.run(
+        handle_scribe_turn(session, WS_TYPE_TEXT_INPUT, {"text": "Jupiter UP32H1624 carburetor clean labour 1000"}, graph=graph)
+    )
+    assert t1[0].type == WS_TYPE_JOB_CARD
+    assert t1[0].payload["parts"] == []
+
+    # Correction adds Carburetor without price (and even has stale parts_none=True): must ask part price
+    t2 = asyncio.run(
+        handle_scribe_turn(session, WS_TYPE_TEXT_INPUT, {"text": "naya carburetor lagaya parts mein likh lo"}, graph=graph)
+    )
+    assert len(t2) == 1
+    assert "कीमत" in t2[0].payload["text"]
+
+    t3 = asyncio.run(handle_scribe_turn(session, WS_TYPE_TEXT_INPUT, {"text": "1200"}, graph=graph))
+    assert t3[0].type == WS_TYPE_JOB_CARD
+    assert t3[0].payload["total_amount"] == 2200.0
+
+    # Nasal Hindi 'सही हैं.' must save cleanly
+    saved = asyncio.run(handle_scribe_turn(session, WS_TYPE_TEXT_INPUT, {"text": "सही हैं."}, graph=graph))
+    assert [m.type for m in saved] == [WS_TYPE_SAVED, WS_TYPE_AGENT_TEXT]
+    assert saved[0].payload == {"job_id": "saved-job-hain-1"}

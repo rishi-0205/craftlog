@@ -47,10 +47,16 @@ _AFFIRMATIVE_TOKENS = {
     "हाँ",
     "हां",
     "जी",
+    "जी हाँ",
+    "जी हां",
     "सही",
     "सही है",
+    "ठीक",
     "ठीक है",
+    "बिल्कुल सही",
+    "एकदम सही",
     "कर दो",
+    "सेव कर दो",
 }
 
 _NEGATIVE_ONLY_TOKENS = {
@@ -73,6 +79,7 @@ _NEGATIVE_ONLY_TOKENS = {
 def classify_confirmation_utterance(text: str) -> Literal["confirm", "reject", "correct"]:
     """Classify a spoken/typed utterance received while Scribe is awaiting confirmation."""
     cleaned = re.sub(r"[।.!?,\s]+", " ", text.lower()).strip()
+    cleaned = cleaned.replace("हैं", "है").replace("हाँ", "हां")
     if not cleaned:
         return "reject"
     if cleaned in _AFFIRMATIVE_TOKENS:
@@ -81,15 +88,16 @@ def classify_confirmation_utterance(text: str) -> Literal["confirm", "reject", "
         return "reject"
     if any(
         cleaned.startswith(prefix)
-        for prefix in ("haan ", "ha ", "yes ", "sahi hai", "हाँ ", "हां ")
+        for prefix in ("haan ", "ha ", "yes ", "ok ", "ji ", "sahi hai", "हां ", "जी ")
     ) and not any(neg in cleaned for neg in ("nahi", "nhi", "galat", "नहीं", "गलत", "change")):
         return "confirm"
     return "correct"
 
 
 def _strip_json_fences(raw: str) -> str:
-    """Remove optional markdown code fences around JSON output."""
-    text = raw.strip()
+    """Remove optional <think> blocks and markdown code fences around JSON output."""
+    text = re.sub(r"<think>.*?</think>", "", raw, flags=re.DOTALL)
+    text = re.sub(r"<think>.*$", "", text, flags=re.DOTALL).strip()
     if text.startswith("```"):
         text = re.sub(r"^```(?:json)?\s*", "", text)
         text = re.sub(r"\s*```$", "", text)
@@ -132,10 +140,11 @@ def _compute_missing_fields(job_card: dict[str, Any], parts_confirmed_empty: boo
 
 
 def _sanitize_actions(raw_actions: Any) -> list[dict[str, str]]:
-    """Validate and coerce extracted action entries."""
+    """Validate, coerce, and deduplicate extracted action entries."""
     if not isinstance(raw_actions, list):
         return []
     cleaned: list[dict[str, str]] = []
+    seen: set[tuple[str, str]] = set()
     for item in raw_actions:
         if not isinstance(item, dict):
             continue
@@ -143,7 +152,9 @@ def _sanitize_actions(raw_actions: Any) -> list[dict[str, str]]:
         if action_type not in _VALID_ACTION_TYPES:
             action_type = "fix"
         desc = str(item.get("description", "")).strip()
-        if desc:
+        key = (action_type, desc.lower())
+        if desc and key not in seen:
+            seen.add(key)
             cleaned.append(Action(type=action_type, description=desc).model_dump())  # type: ignore[arg-type]
     return cleaned
 
@@ -241,15 +252,15 @@ def _merge_job_card(
             merged["actions"] = new_actions
 
     new_parts = _sanitize_parts(extracted.get("parts"))
-    parts_cleared = overwrite and extracted.get("parts_none") is True
+    parts_cleared = overwrite and not new_parts and extracted.get("parts_none") is True
     parts_updated = False
-    if parts_cleared:
-        merged["parts"] = []
-        parts_updated = True
-    elif new_parts:
+    if new_parts:
         updated_parts = _merge_parts_list(merged.get("parts") or [], new_parts, overwrite)
         parts_updated = updated_parts != (merged.get("parts") or [])
         merged["parts"] = updated_parts
+    elif parts_cleared:
+        merged["parts"] = []
+        parts_updated = bool(existing.get("parts"))
 
     labour_updated = (
         extracted.get("labour_charge") is not None
@@ -257,10 +268,13 @@ def _merge_job_card(
     )
     stale_llm_total = extracted.get("total_amount") in (None, existing.get("total_amount"))
 
-    # Auto-calculate total_amount when absent, or recompute when parts/labour change without a new explicit total
-    if (merged.get("total_amount") is None or ((parts_updated or labour_updated) and stale_llm_total)) and merged.get("labour_charge") is not None:
-        parts = merged.get("parts") or []
-        if all(p.get("price") is not None for p in parts):
+    # Auto-calculate total_amount when absent, or recompute/reset when parts/labour change without a new explicit total
+    parts = merged.get("parts") or []
+    all_parts_priced = all(p.get("price") is not None for p in parts)
+    if (parts_updated or labour_updated) and stale_llm_total and not all_parts_priced:
+        merged["total_amount"] = None
+    elif (merged.get("total_amount") is None or ((parts_updated or labour_updated) and stale_llm_total)) and merged.get("labour_charge") is not None:
+        if all_parts_priced:
             parts_sum = sum(float(p["quantity"]) * float(p["price"]) for p in parts)
             merged["total_amount"] = round(parts_sum + float(merged["labour_charge"]), 2)
 
@@ -314,7 +328,7 @@ async def extract(
         f"Technician narration: {latest_text}"
     )
 
-    chat_model = llm or get_chat_model(temperature=0.0)
+    chat_model = llm or get_chat_model(temperature=0.0, json_mode=True)
     raw_content = ""
     extracted: dict[str, Any] | None = None
 
@@ -326,7 +340,7 @@ async def extract(
                 if attempt == 0
                 else (
                     f"{user_prompt}\n\n"
-                    f"Your previous output was invalid JSON ({raw_content}). "
+                    f"Your previous output was invalid JSON ({raw_content[:200]}). "
                     "Return ONLY a valid JSON object matching the schema."
                 )
             ),
@@ -337,6 +351,7 @@ async def extract(
             extracted = _parse_json_dict(raw_content)
             break
         except Exception:
+            logger.warning("scribe.extract invalid JSON attempt=%d snippet=%r", attempt, raw_content[:300])
             extracted = None
 
     if extracted is None:
@@ -390,10 +405,11 @@ async def ask_next(
                         "Ask one short follow-up question in Hindi (Devanagari script) "
                         f"under 15 words to get the missing field: {first_missing}."
                     )
-                )
+                ),
+                HumanMessage(content="Ask the follow-up question."),
             ]
         )
-        question = str(resp.content).strip()
+        question = _strip_json_fences(str(resp.content))
 
     return {
         "messages": [AIMessage(content=question)],
@@ -414,7 +430,14 @@ async def confirm(state: ScribeState) -> dict[str, Any]:
     diagnosis = card.get("diagnosis") or "नहीं बताया"
 
     actions = card.get("actions") or []
-    actions_str = ", ".join(a.get("description", "") for a in actions if a.get("description")) or "कोई नहीं"
+    actions_str = (
+        ", ".join(
+            f"{a.get('type', 'fix')} {a.get('description', '')}".strip()
+            for a in actions
+            if a.get("description")
+        )
+        or "कोई नहीं"
+    )
 
     parts = card.get("parts") or []
     if parts:

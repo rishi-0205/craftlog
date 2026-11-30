@@ -25,7 +25,7 @@ class Settings(BaseSettings):
 
     # LLM / Modal
     llm_provider: Literal["modal", "groq"] = "modal"
-    llm_model: str = "Qwen/Qwen2.5-7B-Instruct"
+    llm_model: str = "sarvamai/sarvam-30b-fp8"
     groq_llm_model: str = "llama-3.3-70b-versatile"
     modal_token_id: str = ""
     modal_token_secret: str = ""

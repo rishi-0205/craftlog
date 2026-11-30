@@ -38,9 +38,13 @@ def _normalize_openai_base_url(url: str) -> str:
 def get_chat_model(
     temperature: float = 0.0,
     settings: Settings | None = None,
+    max_tokens: int = 2048,
+    json_mode: bool = False,
 ) -> BaseChatModel:
     """Build the configured LangChain chat model (Modal OpenAI-compatible or Groq)."""
     cfg = settings or get_settings()
+    model_kwargs = {"response_format": {"type": "json_object"}} if json_mode else {}
+
     if cfg.llm_provider == "groq":
         from langchain_groq import ChatGroq
 
@@ -50,6 +54,8 @@ def get_chat_model(
             api_key=cfg.groq_api_key,
             model=cfg.groq_llm_model,
             temperature=temperature,
+            max_tokens=max_tokens,
+            model_kwargs=model_kwargs,
         )
 
     if not cfg.modal_llm_endpoint:
@@ -60,8 +66,11 @@ def get_chat_model(
         api_key=cfg.modal_api_key or "modal-placeholder",
         model=cfg.llm_model,
         temperature=temperature,
+        max_tokens=max_tokens,
         timeout=180.0,
         max_retries=1,
+        model_kwargs=model_kwargs,
+        extra_body={"chat_template_kwargs": {"enable_thinking": False}},
     )
 
 

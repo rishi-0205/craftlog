@@ -249,3 +249,53 @@ def test_mentor_non_diagnostic_turn_does_not_advance_turn_count(
     assert t2[0].payload["text"].endswith("?")
     assert session.graph_state["last_node"] == "ask_clarify"
     assert session.graph_state["turn_count"] == 1
+
+
+@pytest.mark.asyncio
+async def test_mentor_listen_truncates_oversized_invalid_output_on_retry() -> None:
+    """Ensure listen() does not echo unbounded invalid output into the retry prompt."""
+    from langchain_core.messages import AIMessage, HumanMessage
+
+    recorded_prompts: list[str] = []
+
+    class _CapturingLLM:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        async def ainvoke(self, messages: list[Any], **_: Any) -> AIMessage:
+            self.calls += 1
+            recorded_prompts.append(str(messages[-1].content))
+            if self.calls == 1:
+                return AIMessage(content="not json " * 1500)
+            return AIMessage(
+                content='{"symptoms": ["Kick not working"], "ruled_out": [], "failed_previous_diagnosis": false}'
+            )
+
+    result = await mentor_nodes.listen(
+        {"messages": [HumanMessage(content="Kick nahi lag rahi")], "turn_count": 1},
+        llm=_CapturingLLM(),  # type: ignore[arg-type]
+    )
+
+    assert result["symptoms"] == ["Kick not working"]
+    assert len(recorded_prompts) == 2
+    assert len(recorded_prompts[1]) < 1000
+
+
+def test_get_chat_model_strict_json_and_max_tokens() -> None:
+    """Verify get_chat_model defaults to max_tokens=2048 and toggles response_format."""
+    from app.config import Settings
+    from app.dependencies import get_chat_model
+
+    cfg = Settings(
+        llm_provider="modal",
+        modal_llm_endpoint="https://example.modal.run",
+        llm_model="sarvamai/sarvam-30b-fp8",
+    )
+
+    text_llm = get_chat_model(temperature=0.2, settings=cfg)
+    assert getattr(text_llm, "max_tokens", None) == 2048
+    assert getattr(text_llm, "model_kwargs", {}) == {}
+
+    json_llm = get_chat_model(temperature=0.0, settings=cfg, json_mode=True)
+    assert getattr(json_llm, "max_tokens", None) == 2048
+    assert getattr(json_llm, "model_kwargs", {}) == {"response_format": {"type": "json_object"}}

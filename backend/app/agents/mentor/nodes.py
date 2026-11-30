@@ -70,8 +70,9 @@ _FOLLOWUP_MARKERS = (
 
 
 def _strip_json_fences(raw: str) -> str:
-    """Remove optional markdown code fences around JSON output."""
-    text = raw.strip()
+    """Remove optional <think> blocks and markdown code fences around JSON output."""
+    text = re.sub(r"<think>.*?</think>", "", raw, flags=re.DOTALL)
+    text = re.sub(r"<think>.*$", "", text, flags=re.DOTALL).strip()
     if text.startswith("```"):
         text = re.sub(r"^```(?:json)?\s*", "", text)
         text = re.sub(r"\s*```$", "", text)
@@ -189,7 +190,7 @@ async def listen(
         "{current_diagnosis}", current_diagnosis or "None"
     )
 
-    chat_model = llm or get_chat_model(temperature=0.0)
+    chat_model = llm or get_chat_model(temperature=0.0, json_mode=True)
     parsed: dict[str, Any] | None = None
     raw_output = ""
 
@@ -199,7 +200,7 @@ async def listen(
             if attempt == 0
             else (
                 f"{latest_text}\n\n"
-                f"Previous output was invalid JSON ({raw_output}). "
+                f"Previous output was invalid JSON ({raw_output[:200]}). "
                 'Return ONLY {"symptoms": [...], "ruled_out": [...], "failed_previous_diagnosis": false}.'
             )
         )
@@ -213,6 +214,7 @@ async def listen(
                 parsed = candidate
                 break
         except Exception:
+            logger.warning("mentor.listen invalid JSON attempt=%d snippet=%r", attempt, raw_output[:300])
             parsed = None
 
     if parsed is None:
@@ -360,8 +362,15 @@ async def ask_clarify(
             symptoms=", ".join(symptoms) or "None",
             ruled_out=", ".join(ruled_out) or "None",
         )
-        response = await chat_model.ainvoke([SystemMessage(content=prompt)])
-        question = str(response.content).strip().rstrip("।.? ") + "?"
+        response = await chat_model.ainvoke(
+            [
+                SystemMessage(content=prompt),
+                HumanMessage(content="Ask one short clarifying question in Hindi."),
+            ]
+        )
+        raw_q = _strip_json_fences(str(response.content))
+        cleaned_q = re.sub(r"[।.?\s]+$", "", raw_q)
+        question = (cleaned_q or "गाड़ी में क्या दिक्कत आ रही है") + "?"
 
     return {
         "messages": [AIMessage(content=question)],
@@ -391,8 +400,18 @@ def _parse_diagnose_output(
                 return None, []
             raw_ids = [str(jid) for jid in (parsed.get("matching_job_ids") or [])]
             matched_ids = [jid for jid in raw_ids if jid in valid_ids]
-            if not matched_ids and retrieved and retrieved[0].get("id") is not None:
-                matched_ids = [str(retrieved[0]["id"])]
+            if not matched_ids and retrieved:
+                diag_tokens = {tok for tok in re.findall(r"[a-z0-9]+", diag_text.lower()) if len(tok) >= 3}
+                scored_matches = [
+                    (sum(1 for tok in diag_tokens if tok in _job_searchable_text(j)), str(j["id"]))
+                    for j in retrieved
+                    if j.get("id") is not None
+                ]
+                scored_matches.sort(reverse=True)
+                if scored_matches and scored_matches[0][0] > 0:
+                    matched_ids = [scored_matches[0][1]]
+                elif retrieved[0].get("id") is not None:
+                    matched_ids = [str(retrieved[0]["id"])]
             return diag_text, matched_ids
     except Exception:
         pass
@@ -440,13 +459,18 @@ async def diagnose(
         state.get("attempted_diagnoses") or [],
     )
 
-    chat_model = llm or get_chat_model(temperature=0.1)
+    chat_model = llm or get_chat_model(temperature=0.1, json_mode=True)
     prompt = DIAGNOSE_SYSTEM_PROMPT.format(
         retrieved_jobs=json.dumps(retrieved, ensure_ascii=False),
         symptoms=", ".join(symptoms) or "None",
         ruled_out=", ".join(ruled_out) or "None",
     )
-    response = await chat_model.ainvoke([SystemMessage(content=prompt)])
+    response = await chat_model.ainvoke(
+        [
+            SystemMessage(content=prompt),
+            HumanMessage(content="Diagnose the issue strictly from Past jobs and return JSON."),
+        ]
+    )
     raw_output = str(response.content)
     diagnosis_text, matched_ids = _parse_diagnose_output(raw_output, retrieved)
 

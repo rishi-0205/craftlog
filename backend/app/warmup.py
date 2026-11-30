@@ -72,6 +72,7 @@ async def ping_llm_model(settings: Settings) -> None:
             messages=[{"role": "user", "content": "hi"}],
             max_tokens=1,
             temperature=0.0,
+            extra_body={"chat_template_kwargs": {"enable_thinking": False}},
         )
     finally:
         await client.close()

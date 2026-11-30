@@ -46,11 +46,11 @@ Extract every field explicitly stated in the narration (or directly answering th
 
 Field Rules:
 - `vehicle_number` / `vehicle_model`: extract registration number and two-wheeler model (use "Vehicle"/"Scooter"/"Bike", never "Car").
-- `symptom`: extract the problem or behaviour reported (e.g. "start nahi ho rahi thi", "electric startup issue") whenever stated.
-- `diagnosis`: extract the root cause or faulty component discovered (e.g. "spark plug dead tha", "battery weak thi") ONLY when stated; leave `null` if only the symptom was described.
+- `symptom`: extract whatever problem, noise, or faulty behaviour the technician describes (including answers right after "गाड़ी में क्या दिक्कत थी?", e.g. "पहिया निकला हुआ है", "engine noise", "start nahi ho rahi") whenever stated.
+- `diagnosis`: extract the root cause or faulty component discovered (e.g. "spark plug dead tha", "battery weak thi", "carburetor mein kachra") ONLY when stated; leave `null` if only the symptom was described.
 - `actions`: extract ONLY when repair work performed is stated (`type` is `change`, `fix`, or `clean`; keep `description` as the component/work target like "Spark Plug" without repeating "Fixed"/"Changed"). Leave `[]` if no repair work was stated yet.
-- `parts`: normalize part names using canonical English names ({", ".join(CANONICAL_PARTS)}). Extract `price` and `total_amount` only when stated; leave `total_amount: null` when unpriced parts exist.
-- `parts_none`: set `true` ONLY when the technician explicitly says no parts were replaced/used (not when a part price was missed, e.g. "charge add nahi kiya").
+- `parts`: extract ONLY parts actually replaced, fitted, or consumed (not parts merely mentioned while describing a symptom). Normalize part names using canonical English names ({", ".join(CANONICAL_PARTS)}). Extract `price` and `total_amount` only when stated; leave `total_amount: null` when unpriced parts exist.
+- `parts_none`: set `true` ONLY when the technician explicitly says no parts were replaced/used (not when a part price was missed, e.g. "charge add nahi kiya", and NOT if any part is added in `parts`).
 - If a field is not mentioned in this narration, return `null` / `[]` / `false`. Never invent unstated causes, repairs, or parts.
 - `parts.unit` must be one of: piece, ml, litre, set.
 - Return ONLY valid JSON. No explanation, no markdown, no preamble.
