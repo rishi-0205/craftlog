@@ -17,32 +17,23 @@ Docker Compose starts the **frontend**, **backend**, and **Caddy** together behi
 
 ### Prerequisites
 - Docker Desktop (with Docker Compose v2)
-- Modal + Supabase + Sarvam/Groq keys configured in `backend/.env`
+- *(Optional)* `backend/.env` and root `.env`—attaching env files is **not required** to boot the stack or load the UI (only needed if you want live STT/LLM/Supabase calls; `Caddyfile` defaults to `localhost`).
 
 ### Steps
 
-1. **Set up environment files:**
-   ```bash
-   cp backend/.env.example backend/.env
-   # Edit backend/.env with your Modal, Supabase, and Sarvam/Groq keys
-
-   cp .env.example .env
-   # Default: SITE_ADDRESS=localhost (self-signed HTTPS on port 443)
-   ```
-
-2. **Start all containers:**
+1. **Start all containers:**
    ```bash
    docker compose up --build
    ```
    *(After the first build, `docker compose up` is enough.)*
 
-3. **Open in your browser:**
+2. **Open in your browser:**
    - Go to **`https://localhost`** (or `http://localhost`, which redirects to HTTPS through Caddy).
    - Because Caddy serves `localhost` with a local **self-signed certificate** (so HTTPS/WSS and browser microphone permissions work locally), your browser will show a **"Your connection is not private" / "Not Secure"** warning.
    - Click **Advanced → Proceed to localhost (unsafe)** to open the app.
-   - *(Alternative: set `SITE_ADDRESS=http://localhost` in root `.env` for plain HTTP without the certificate prompt—browsers also allow mic access on `http://localhost`.)*
+   - *(Alternative: set `SITE_ADDRESS=http://localhost` for plain HTTP without the certificate prompt—browsers also allow mic access on `http://localhost`.)*
 
-4. **Stop containers:**
+3. **Stop containers:**
    ```bash
    docker compose down
    ```
