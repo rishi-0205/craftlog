@@ -1,41 +1,16 @@
 import type { Metadata, Viewport } from "next";
-import {
-  Fustat,
-  Ibarra_Real_Nova,
-  Noto_Sans_Devanagari,
-  Noto_Serif_Devanagari,
-} from "next/font/google";
+import "@fontsource/ibarra-real-nova/400.css";
+import "@fontsource/ibarra-real-nova/600.css";
+import "@fontsource/ibarra-real-nova/400-italic.css";
+import "@fontsource/ibarra-real-nova/600-italic.css";
+import "@fontsource-variable/fustat";
+import "@fontsource/noto-sans-devanagari/400.css";
+import "@fontsource/noto-sans-devanagari/600.css";
+import "@fontsource/noto-serif-devanagari/400.css";
 import { PhoneFrame } from "@/components/shell/PhoneFrame";
 import { ThemeScript } from "@/components/ui/ThemeScript";
 import { BRAND } from "@/lib/brand";
 import "./globals.css";
-
-const ibarra = Ibarra_Real_Nova({
-  subsets: ["latin"],
-  weight: ["400", "600"],
-  style: ["normal", "italic"],
-  variable: "--font-ibarra",
-  display: "swap",
-});
-
-const fustat = Fustat({
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700"],
-  variable: "--font-fustat",
-  display: "swap",
-});
-
-const devaSans = Noto_Sans_Devanagari({
-  subsets: ["devanagari"],
-  variable: "--font-deva-sans",
-  display: "swap",
-});
-
-const devaSerif = Noto_Serif_Devanagari({
-  subsets: ["devanagari"],
-  variable: "--font-deva-serif",
-  display: "swap",
-});
 
 export const metadata: Metadata = {
   title: BRAND.name,
@@ -58,11 +33,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html
-      lang="en"
-      suppressHydrationWarning
-      className={`${ibarra.variable} ${fustat.variable} ${devaSans.variable} ${devaSerif.variable}`}
-    >
+    <html lang="en" suppressHydrationWarning>
       <head>
         <ThemeScript />
       </head>

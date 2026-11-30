@@ -4,6 +4,13 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --font-ibarra: "Ibarra Real Nova";
+  --font-fustat: "Fustat Variable";
+  --font-deva-sans: "Noto Sans Devanagari";
+  --font-deva-serif: "Noto Serif Devanagari";
+}
+
 @layer base {
   body {
     @apply min-h-dvh bg-stage font-sans text-body text-fg antialiased;
