@@ -3,7 +3,7 @@
 import { DockTile } from "@/components/dock/DockTile";
 import { MicButton } from "@/components/dock/MicButton";
 import type { MicState } from "@/components/dock/MicButton";
-import { Close, Keyboard, Pause } from "@/components/ui/icons";
+import { Keyboard, Pause, Stop } from "@/components/ui/icons";
 import { UI } from "@/lib/strings";
 
 const styles = {
@@ -15,7 +15,8 @@ type DockProps = {
   onPressStart: () => void;
   onPressEnd: () => void;
   onKeyboard: () => void;
-  onNewSession: () => void;
+  isSpeaking: boolean;
+  onStopSpeech: () => void;
   keyboardActive?: boolean;
 };
 
@@ -24,7 +25,8 @@ export function Dock({
   onPressStart,
   onPressEnd,
   onKeyboard,
-  onNewSession,
+  isSpeaking,
+  onStopSpeech,
   keyboardActive = false,
 }: DockProps) {
   return (
@@ -49,10 +51,11 @@ export function Dock({
         />
       ) : (
         <DockTile
-          icon={Close}
-          label={UI.newSession}
-          onPress={onNewSession}
+          icon={Stop}
+          label={UI.stopSpeech}
+          onPress={onStopSpeech}
           active={false}
+          disabled={!isSpeaking}
         />
       )}
     </div>

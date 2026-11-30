@@ -12,6 +12,7 @@ import { audioChunk, audioEnd } from "@/lib/types";
 import type { AgentKind, ServerMessage } from "@/lib/types";
 import type { SocketStatus } from "@/lib/useAgentSocket";
 import type { SessionAction } from "@/lib/useSessions";
+import type { WarmupStatus } from "@/lib/warmup-types";
 
 export function dispatchServerMessage(
   dispatch: Dispatch<SessionAction>,
@@ -82,16 +83,21 @@ export function useModeWatchers(
   sessionId: string,
   isThinking: boolean,
   status: SocketStatus,
+  warmup: WarmupStatus,
   dispatch: Dispatch<SessionAction>,
 ): void {
   useEffect(() => {
     if (!isThinking) return;
+    const limit =
+      warmup === "warming"
+        ? CONFIG.THINKING_TIMEOUT_COLD_MS
+        : CONFIG.THINKING_TIMEOUT_MS;
     const timer = setTimeout(() => {
       dispatch({ type: "setThinking", agent, value: false });
       dispatch({ type: "setError", agent, error: UI.slowServer });
-    }, CONFIG.THINKING_TIMEOUT_MS);
+    }, limit);
     return () => clearTimeout(timer);
-  }, [agent, isThinking, sessionId, dispatch]);
+  }, [agent, isThinking, sessionId, warmup, dispatch]);
 
   useEffect(() => {
     if (isThinking && (status === "reconnecting" || status === "failed")) {

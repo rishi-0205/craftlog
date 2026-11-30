@@ -7,6 +7,7 @@ import { TextComposer } from "@/components/dock/TextComposer";
 import { TopBar } from "@/components/shell/TopBar";
 import { UI } from "@/lib/strings";
 import { useConversation } from "@/lib/useConversation";
+import { useWarmup } from "@/lib/useWarmup";
 
 const styles = {
   app: "flex h-full w-full flex-col overflow-hidden bg-bg",
@@ -14,6 +15,7 @@ const styles = {
 } as const;
 
 export function CraftlogApp() {
+  const warmup = useWarmup();
   const {
     activeAgent,
     setActiveAgent,
@@ -32,10 +34,12 @@ export function CraftlogApp() {
     retry,
     muted,
     setMuted,
+    isSpeaking,
+    stopSpeech,
     unlockSpeech,
     unlocked,
     voiceMissing,
-  } = useConversation();
+  } = useConversation(warmup.status);
 
   function handleFirstPointerDown() {
     if (!unlocked) unlockSpeech();
@@ -52,6 +56,8 @@ export function CraftlogApp() {
         unread={unread}
         muted={muted}
         onToggleMute={() => setMuted(!muted)}
+        onNewSessionPress={newSession}
+        newSessionDisabled={micState === "recording"}
       />
       <ChatView
         messages={session.messages}
@@ -63,6 +69,10 @@ export function CraftlogApp() {
         error={error}
         onRetry={retry}
         voiceMissing={unlocked && voiceMissing}
+        warmup={warmup.status}
+        warmupElapsedMs={warmup.elapsedMs}
+        isThinking={session.isThinking}
+        onWarmupRetry={warmup.start}
       />
       {composerOpen ? (
         <TextComposer
@@ -78,7 +88,8 @@ export function CraftlogApp() {
         onPressStart={pressStart}
         onPressEnd={pressEnd}
         onKeyboard={toggleComposer}
-        onNewSession={newSession}
+        isSpeaking={isSpeaking}
+        onStopSpeech={stopSpeech}
         keyboardActive={composerOpen}
       />
     </div>

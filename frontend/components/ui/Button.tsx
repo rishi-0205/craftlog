@@ -6,7 +6,7 @@ type ButtonSize = "sm" | "md" | "lg";
 const variantClasses: Record<ButtonVariant, string> = {
   primary: "bg-gradient-brand text-on-primary shadow-lift",
   secondary: "border border-line bg-surface text-fg",
-  ghost: "bg-transparent text-fg",
+  ghost: "bg-primary text-on-inverse",
   outline: "border-2 border-primary text-fg",
 };
 

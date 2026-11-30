@@ -12,16 +12,24 @@ export type SocketStatus =
   | "reconnecting"
   | "failed";
 
-export function buildSocketUrl(sessionId: string): string {
-  let base: string = CONFIG.WS_URL;
-  if (
-    typeof window !== "undefined" &&
-    window.location.protocol === "https:" &&
-    base.startsWith("ws://")
-  ) {
-    base = `wss://${base.slice("ws://".length)}`;
+function forceSecureBase(base: string): string {
+  if (typeof window === "undefined" || window.location.protocol !== "https:") {
+    return base;
   }
-  return `${base.replace(/\/+$/, "")}/ws/${sessionId}`;
+  if (base.startsWith("ws://")) return `wss://${base.slice("ws://".length)}`;
+  if (base.startsWith("http://")) return `https://${base.slice("http://".length)}`;
+  return base;
+}
+
+export function buildSocketUrl(sessionId: string): string {
+  const base = forceSecureBase(CONFIG.WS_URL).replace(/\/+$/, "");
+  return `${base}/ws/${sessionId}`;
+}
+
+export function buildHttpUrl(path: string): string {
+  const http = CONFIG.WS_URL.replace(/^ws:/i, "http:").replace(/^wss:/i, "https:");
+  const base = forceSecureBase(http).replace(/\/+$/, "");
+  return `${base}${path.startsWith("/") ? path : `/${path}`}`;
 }
 
 export function getReconnectDelay(attempt: number): number {

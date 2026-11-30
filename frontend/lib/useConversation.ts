@@ -10,14 +10,13 @@ import {
   useSpokenReplies,
 } from "@/lib/conversation-helpers";
 import { UI } from "@/lib/strings";
-import { confirm, textInput } from "@/lib/types";
-import type { AgentKind, ServerMessage } from "@/lib/types";
+import { confirm, textInput, type AgentKind, type ServerMessage } from "@/lib/types";
 import { useAgentSocket } from "@/lib/useAgentSocket";
 import { useAudioRecorder } from "@/lib/useAudioRecorder";
 import { useSessions } from "@/lib/useSessions";
 import { useSpeechSynthesis } from "@/lib/useSpeechSynthesis";
-
-export function useConversation() {
+import type { WarmupStatus } from "@/lib/warmup-types";
+export function useConversation(warmup: WarmupStatus) {
   const { sessions, dispatch } = useSessions();
   const [activeAgent, setActiveAgentState] = useState<AgentKind>("scribe");
   const [mentorEnabled, setMentorEnabled] = useState(false);
@@ -55,8 +54,8 @@ export function useConversation() {
     onMessage: onMentorMsg, onSessionExpired: onMentorExp,
   });
 
-  useModeWatchers("scribe", sessions.scribe.sessionId, sessions.scribe.isThinking, scribe.status, dispatch);
-  useModeWatchers("mentor", sessions.mentor.sessionId, sessions.mentor.isThinking, mentor.status, dispatch);
+  useModeWatchers("scribe", sessions.scribe.sessionId, sessions.scribe.isThinking, scribe.status, warmup, dispatch);
+  useModeWatchers("mentor", sessions.mentor.sessionId, sessions.mentor.isThinking, mentor.status, warmup, dispatch);
   useSpokenReplies(sessions[activeAgent].messages, spokenIdsRef, speech.speak);
 
   const { send: scribeSend } = scribe;
@@ -144,6 +143,7 @@ export function useConversation() {
     sendText, confirmCard, newSession,
     status: activeSocket.status, error: activeSession.error, retry: activeSocket.retry, dismissError,
     muted: speech.muted, setMuted: speech.setMuted,
+    isSpeaking: speech.isSpeaking, stopSpeech: speech.cancel,
     unlockSpeech: speech.unlock, unlocked: speech.unlocked, voiceMissing: speech.voiceMissing,
   };
 }

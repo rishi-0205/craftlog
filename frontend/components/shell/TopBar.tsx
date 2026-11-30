@@ -1,18 +1,20 @@
 "use client";
 
-import { Avatar } from "@/components/ui/Avatar";
 import { IconButton } from "@/components/ui/IconButton";
-import { Speaker, SpeakerOff } from "@/components/ui/icons";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { NewSession, Speaker, SpeakerOff } from "@/components/ui/icons";
 import { ModeSwitch } from "@/components/shell/ModeSwitch";
 import type { ChatMode } from "@/components/shell/ModeSwitch";
 import { UI } from "@/lib/strings";
-import { THEME_STORAGE_KEY } from "@/lib/theme";
-import type { ThemeName } from "@/lib/theme";
 
 const styles = {
   header:
     "flex h-[calc(3.5rem_+_16px)] shrink-0 items-center justify-between bg-bg px-4 pt-[16px]",
   actions: "flex items-center gap-2",
+  round: "hit-area flex h-avatar w-avatar shrink-0 items-center justify-center rounded-pill transition-transform duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
+  enabled: "cursor-pointer bg-inverse text-on-inverse active:scale-[0.98]",
+  disabled: "cursor-not-allowed bg-surface text-muted",
+  icon: "h-4 w-4",
 } as const;
 
 type TopBarProps = {
@@ -21,6 +23,8 @@ type TopBarProps = {
   unread: Record<ChatMode, boolean>;
   muted?: boolean;
   onToggleMute?: () => void;
+  onNewSessionPress: () => void;
+  newSessionDisabled?: boolean;
 };
 
 export function TopBar({
@@ -29,18 +33,9 @@ export function TopBar({
   unread,
   muted = false,
   onToggleMute,
+  onNewSessionPress,
+  newSessionDisabled = false,
 }: TopBarProps) {
-  function toggleTheme() {
-    const current = document.documentElement.dataset.theme;
-    const next: ThemeName = current === "dark" ? "light" : "dark";
-    document.documentElement.dataset.theme = next;
-    try {
-      localStorage.setItem(THEME_STORAGE_KEY, next);
-    } catch {
-      // Persisting is best-effort; the theme still applies this session.
-    }
-  }
-
   return (
     <header className={styles.header}>
       <ModeSwitch mode={mode} onChange={onChange} unread={unread} />
@@ -53,7 +48,18 @@ export function TopBar({
         >
           {muted ? <SpeakerOff /> : <Speaker />}
         </IconButton>
-        <Avatar onPress={toggleTheme} />
+        <ThemeToggle />
+        <button
+          type="button"
+          aria-label={UI.newSession}
+          disabled={newSessionDisabled}
+          className={`${styles.round} ${
+            newSessionDisabled ? styles.disabled : styles.enabled
+          }`}
+          onClick={onNewSessionPress}
+        >
+          <NewSession className={styles.icon} />
+        </button>
       </div>
     </header>
   );

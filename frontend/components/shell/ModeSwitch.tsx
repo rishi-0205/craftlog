@@ -13,8 +13,9 @@ const styles = {
   dot: "h-1.5 w-1.5 shrink-0 rounded-pill bg-primary",
   switch:
     "hit-area relative h-5 w-10 cursor-pointer rounded-pill bg-inverse transition-colors duration-200",
-  knob: "absolute left-0.5 top-0.5 h-4 w-4 rounded-pill bg-on-inverse transition-transform duration-200",
-  knobOn: "translate-x-5",
+  knob: "absolute left-0.5 top-0.5 h-4 w-4 rounded-pill transition-[transform,background-color] duration-200",
+  knobOff: "bg-on-inverse",
+  knobOn: "translate-x-5 bg-primary",
 } as const;
 
 type ModeSwitchProps = {
@@ -47,7 +48,7 @@ export function ModeSwitch({ mode, onChange, unread }: ModeSwitchProps) {
         onClick={() => onChange(mode === "scribe" ? "mentor" : "scribe")}
       >
         <span
-          className={`${styles.knob} ${mode === "mentor" ? styles.knobOn : ""}`}
+          className={`${styles.knob} ${mode === "mentor" ? styles.knobOn : styles.knobOff}`}
         />
       </button>
 

@@ -9,12 +9,10 @@ type LogoAssets = {
 export const BRAND: {
   name: string;
   tagline: string;
-  avatar: string | null;
   logo: LogoAssets;
 } = {
   name: "Craftlog",
   tagline: "Bolo, kaam ho jayega",
-  avatar: null,
   logo: {
     dark: null,
     light: null,

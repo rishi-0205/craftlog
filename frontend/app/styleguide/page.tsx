@@ -4,16 +4,10 @@ import { Dock } from "@/components/dock/Dock";
 import { DockTile } from "@/components/dock/DockTile";
 import { MicButton } from "@/components/dock/MicButton";
 import { TextComposer } from "@/components/dock/TextComposer";
-import { ModeSwitch } from "@/components/shell/ModeSwitch";
 import { TopBar } from "@/components/shell/TopBar";
-import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import {
-  Camera,
-  Close,
-  Keyboard,
-  Spinner,
-  Waveform,
+  Camera, Close, Keyboard, Moon, NewSession, Spinner, Stop, Sun, Waveform,
 } from "@/components/ui/icons";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { UI } from "@/lib/strings";
@@ -33,7 +27,11 @@ const typeClasses = [
 
 const buttonVariants = ["primary", "secondary", "ghost", "outline"] as const;
 const buttonSizes = ["sm", "md", "lg"] as const;
-const iconComponents = [Keyboard, Close, Camera, Waveform, Spinner] as const;
+const iconComponents = [
+  Keyboard, Close, Camera, Waveform, Spinner, Sun, Moon, NewSession, Stop,
+] as const;
+const themeNames = ["light", "dark"] as const;
+const topBarStates = [false, true] as const;
 
 export default function StyleguidePage() {
   const noop = () => {};
@@ -81,38 +79,40 @@ export default function StyleguidePage() {
       </section>
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-title font-semibold">{UI.styleguide.avatar}</h2>
+        <h2 className="text-title font-semibold">{UI.styleguide.theme}</h2>
         <div className="flex items-center gap-4">
-          <Avatar onPress={noop} />
-          <ModeSwitch
-            mode="scribe"
-            onChange={noop}
-            unread={{ scribe: true, mentor: false }}
-          />
+          {themeNames.map((theme) => (
+            <div key={theme} data-theme={theme} className="rounded-card bg-bg p-2">
+              <ThemeToggle />
+            </div>
+          ))}
         </div>
       </section>
 
       <section className="flex flex-col gap-3">
         <h2 className="text-title font-semibold">{UI.styleguide.topBar}</h2>
-        <div className="overflow-hidden rounded-card border border-line">
-          <TopBar
-            mode="mentor"
-            onChange={noop}
-            unread={{ scribe: false, mentor: true }}
-          />
-        </div>
+        {topBarStates.map((disabled) => (
+          <div
+            key={String(disabled)}
+            className="overflow-hidden rounded-card border border-line"
+          >
+            <TopBar
+              mode="mentor"
+              onChange={noop}
+              unread={{ scribe: false, mentor: true }}
+              onNewSessionPress={noop}
+              newSessionDisabled={disabled}
+            />
+          </div>
+        ))}
       </section>
 
       <section className="flex flex-col gap-3">
         <h2 className="text-title font-semibold">{UI.styleguide.dockTiles}</h2>
         <div className="flex gap-2">
+          <DockTile icon={Keyboard} label={UI.keyboard} onPress={noop} active={false} />
           <DockTile icon={Keyboard} label={UI.keyboard} onPress={noop} active />
-          <DockTile
-            icon={Close}
-            label={UI.newSession}
-            onPress={noop}
-            active={false}
-          />
+          <DockTile icon={Stop} label={UI.stopSpeech} onPress={noop} active={false} disabled />
         </div>
       </section>
 
@@ -132,7 +132,8 @@ export default function StyleguidePage() {
             onPressStart={noop}
             onPressEnd={noop}
             onKeyboard={noop}
-            onNewSession={noop}
+            isSpeaking={false}
+            onStopSpeech={noop}
             keyboardActive={false}
           />
         </div>

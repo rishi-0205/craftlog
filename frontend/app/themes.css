@@ -22,6 +22,9 @@
   --color-on-primary: 255 249 242;
   --color-success: 61 220 132;
 
+  --theme-sun-display: none;
+  --theme-moon-display: block;
+
   --gradient-brand: linear-gradient(
     135deg,
     rgb(var(--color-primary-light)),
@@ -67,6 +70,9 @@
   --color-stage: 20 19 19;
   --fade-top-alpha: 0.12;
   --fade-bottom-alpha: 0.3;
+
+  --theme-sun-display: none;
+  --theme-moon-display: block;
 }
 
 [data-theme="light"] {
@@ -81,6 +87,9 @@
   --color-stage: 232 219 205;
   --fade-top-alpha: 0.25;
   --fade-bottom-alpha: 0.35;
+
+  --theme-sun-display: block;
+  --theme-moon-display: none;
 
   --color-success: 22 130 74;
 }
