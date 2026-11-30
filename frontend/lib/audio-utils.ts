@@ -20,10 +20,16 @@ export function pickSupportedMimeType(): string | null {
 
 export function mapMicError(error: unknown): string {
   if (error instanceof DOMException || error instanceof Error) {
-    if (error.name === "NotAllowedError" || error.name === "PermissionDeniedError") {
+    if (
+      error.name === "NotAllowedError" ||
+      error.name === "PermissionDeniedError"
+    ) {
       return UI.micDenied;
     }
-    if (error.name === "NotFoundError" || error.name === "DevicesNotFoundError") {
+    if (
+      error.name === "NotFoundError" ||
+      error.name === "DevicesNotFoundError"
+    ) {
       return UI.micMissing;
     }
   }
@@ -56,10 +62,17 @@ export function stopMediaStream(stream: MediaStream | null): void {
 export async function ensureLiveStream(
   existing: MediaStream | null,
 ): Promise<MediaStream> {
-  const live = existing?.getTracks().some((t) => t.readyState === "live") ?? false;
+  const live =
+    existing?.getTracks().some((t) => t.readyState === "live") ?? false;
   if (existing && live) return existing;
   stopMediaStream(existing);
-  return navigator.mediaDevices.getUserMedia({ audio: true });
+  return navigator.mediaDevices.getUserMedia({
+    audio: {
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+    },
+  });
 }
 
 export async function requestWakeLock(): Promise<WakeLockSentinel | null> {

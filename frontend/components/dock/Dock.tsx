@@ -3,7 +3,7 @@
 import { DockTile } from "@/components/dock/DockTile";
 import { MicButton } from "@/components/dock/MicButton";
 import type { MicState } from "@/components/dock/MicButton";
-import { Close, Keyboard } from "@/components/ui/icons";
+import { Close, Keyboard, Pause } from "@/components/ui/icons";
 import { UI } from "@/lib/strings";
 
 const styles = {
@@ -40,12 +40,21 @@ export function Dock({
         onPressStart={onPressStart}
         onPressEnd={onPressEnd}
       />
-      <DockTile
-        icon={Close}
-        label={UI.newSession}
-        onPress={onNewSession}
-        active={false}
-      />
+      {state === "recording" ? (
+        <DockTile
+          icon={Pause}
+          label={UI.pause}
+          onPress={onPressEnd}
+          active={false}
+        />
+      ) : (
+        <DockTile
+          icon={Close}
+          label={UI.newSession}
+          onPress={onNewSession}
+          active={false}
+        />
+      )}
     </div>
   );
 }
